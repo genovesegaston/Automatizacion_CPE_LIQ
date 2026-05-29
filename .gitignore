@@ -1,0 +1,54 @@
+﻿# Entorno virtual
+.venv/
+venv/
+env/
+
+# Variables de entorno y secretos
+.env
+.env.*
+!.env.example
+
+# Certificados y claves AFIP/ARCA
+*.key
+*.crt
+*.cer
+*.pem
+*.p12
+*.pfx
+
+# Google credentials
+*service-account*.json
+*credentials*.json
+*google*.json
+
+# Cache WSAA / tokens
+cache/
+*.ta
+*token*
+*sign*
+
+# Logs
+logs/
+*.log
+*.txt
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+
+# IDE
+.vscode/
+.idea/
+
+# Sistema
+.DS_Store
+Thumbs.db
+
+# Archivos temporales
+tmp/
+temp/
+*.bak
+*.tmp
