@@ -26,6 +26,14 @@ from src.sheets import GoogleSheetsClient
 
 logger = setup_logger()
 
+CPE_ESTADOS_ABIERTOS_DEFAULT = [
+    "AC",  # Activa
+    "CF",  # Activa con confirmacion de arribo
+    "CO",  # Activa con contingencia
+    "RE",  # Rechazada
+    "PA",  # Pendiente de aceptacion por el productor
+    "PO",  # Pendiente de aceptacion por el origen
+]
 
 @dataclass
 class SyncResult:
@@ -913,6 +921,26 @@ def run_sync_cpe_rango(
     print(f"Consultas sin datos: {consultas_sin_datos}")
     print(f"Consultas con error: {consultas_error}")
 
+def normalize_state_list(states: list[str] | None) -> list[str]:
+    """
+    Normaliza una lista de estados CPE.
+
+    Si no se informa lista, usa los estados abiertos definidos por Macondo.
+    """
+
+    if not states:
+        return CPE_ESTADOS_ABIERTOS_DEFAULT.copy()
+
+    normalized = []
+
+    for state in states:
+        clean_state = str(state).strip().upper()
+
+        if clean_state:
+            normalized.append(clean_state)
+
+    return normalized or CPE_ESTADOS_ABIERTOS_DEFAULT.copy()
+
 def get_oldest_active_cpe_order(
     sheets: GoogleSheetsClient,
     tipo_cpe: int,
@@ -937,11 +965,7 @@ def get_oldest_active_cpe_order(
     if active_states is None:
         active_states = ["AC", "CF", "CO", "RE", "PA", "PO"]
 
-    active_states = [
-        str(state).strip().upper()
-        for state in active_states
-        if str(state).strip()
-    ]
+    active_states = normalize_state_list(active_states)
 
     values = sheets.read_range("CP!A:ZZ")
 
@@ -1082,11 +1106,7 @@ def run_sync_cpe_auto(
     if active_states is None:
         active_states = ["AC", "CF", "CO", "RE", "PA", "PO"]
 
-    active_states = [
-        str(state).strip().upper()
-        for state in active_states
-        if str(state).strip()
-    ]
+    active_states = normalize_state_list(active_states)
 
     print("\nIniciando sincronizacion automatica CPE.")
     print(f"Tipo CPE: {tipo_cpe}")
@@ -1157,7 +1177,7 @@ def run_sync_cpe_auto(
 
     if oldest_active_order is not None:
         desde = oldest_active_order
-        criterio_desde = "CPE_ACTIVA_MAS_ANTIGUA"
+        criterio_desde = "CPE_ESTADO_ABIERTO_MAS_ANTIGUA"
     else:
         if ultimo_local == 0:
             desde = max(1, ultimo_afip - margen_reproceso)
@@ -1304,8 +1324,8 @@ def main():
         nargs=2,
         metavar=("TIPO_CPE", "SUCURSAL"),
         help=(
-            "Sincroniza CPE automaticamente usando ultimo NRO_ORDEN local "
-            "y consultarUltNroOrden de AFIP."
+            "Sincroniza CPE automaticamente usando CPE con estado abierto mas antigua "
+            "o ultimo NRO_ORDEN local como fallback."
         ),
     )   
         
@@ -1314,8 +1334,8 @@ def main():
         type=int,
         default=5,
         help=(
-            "Cantidad de nroOrden hacia atras a reprocesar en sync automatico CPE. "
-            "Default: 5."
+            "Cantidad de nroOrden hacia atras a reprocesar si no hay CPE con estado abierto. "
+            "Default: 20."
         ),
     )  
     
@@ -1323,8 +1343,8 @@ def main():
         "--estados-activos",
         default="AC,CF,CO,RE,PA,PO",
         help=(
-            "Estados considerados abiertos para definir el inicio del rango, separados por coma. "
-            "Default: AC,CF,CO,RE,PA,PO."
+            "Estados considerados abiertos para definir el inicio del rango. "
+            "Separar por coma. Default: AC,CF,CO,RE,PA,PO."
         ),
     )
 
@@ -1334,7 +1354,7 @@ def main():
         default=500,
         help=(
             "Cantidad maxima de nroOrden permitida en sync automatico. "
-            "Default: 500."
+            "Default: 1000."
         ),
     )
     
