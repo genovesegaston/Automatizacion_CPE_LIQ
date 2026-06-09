@@ -745,6 +745,44 @@ class WslpgClient(BaseAfipSoapClient):
                 f"Error consultando LPG por COE {coe}: {exc}"
             ) from exc
 
+    def consultar_ajuste_lpg_por_coe(self, coe: int, pdf: str = "N") -> Dict[str, Any]:
+        """
+        Consulta un ajuste de Liquidacion Primaria de Granos por COE.
+
+        Metodo AFIP/ARCA:
+            ajusteXCoeConsultar
+
+        Uso:
+            Se utiliza cuando liquidacionXCoeConsultar devuelve error 1861:
+            "Esta liquidacion es un ajuste. Utilice una consulta de Ajuste"
+
+        Este metodo solo consulta informacion.
+        No autoriza, no anula y no modifica liquidaciones.
+        """
+
+        auth = self.get_auth()
+
+        logger.info(
+            "Consultando ajuste LPG por COE. COE=%s | PDF=%s",
+            coe,
+            pdf,
+        )
+
+        try:
+            response = self.client.service.ajusteXCoeConsultar(
+                auth=auth,
+                coe=int(coe),
+                pdf=pdf,
+            )
+
+            return zeep_to_dict(response)
+
+        except Exception as exc:
+            self._log_last_soap_messages()
+            raise AfipWsnError(
+                f"Error consultando ajuste LPG por COE {coe}: {exc}"
+            ) from exc
+
     def consultar_lsg_por_coe(self, coe: int, pdf: str = "N") -> Dict[str, Any]:
         """
         Consulta una Liquidacion Secundaria de Granos por COE.
@@ -922,6 +960,37 @@ class WslpgClient(BaseAfipSoapClient):
             self._log_last_soap_messages()
             raise AfipWsnError(
                 f"Error consultando LSG ptoEmision={pto_emision}, nroOrden={nro_orden}: {exc}"
+            ) from exc
+    
+    def consultar_ajuste_lpg_por_coe(self, coe: int, pdf: str = "N") -> Dict[str, Any]:
+        """
+        Consulta un ajuste de Liquidacion Primaria de Granos por COE.
+
+        Metodo AFIP/ARCA:
+            ajusteXCoeConsultar
+        """
+
+        auth = self.get_auth()
+
+        logger.info(
+            "Consultando ajuste LPG por COE. COE=%s | PDF=%s",
+            coe,
+            pdf,
+        )
+
+        try:
+            response = self.client.service.ajusteXCoeConsultar(
+                auth=auth,
+                coe=int(coe),
+                pdf=pdf,
+            )
+
+            return zeep_to_dict(response)
+
+        except Exception as exc:
+            self._log_last_soap_messages()
+            raise AfipWsnError(
+                f"Error consultando ajuste LPG por COE {coe}: {exc}"
             ) from exc
                         
 def build_client(service: str) -> BaseAfipSoapClient:
@@ -1245,6 +1314,40 @@ def run_cpe_ultimo_nro_orden(
     print(f"Sucursal: {sucursal}")
     print("Respuesta:")
     print(json.dumps(response, indent=4, ensure_ascii=False))
+
+def run_ajuste_lpg_por_coe(coe: int):
+    """
+    Ejecuta consulta real de ajuste LPG por COE.
+    """
+
+    client = WslpgClient()
+
+    response = client.consultar_ajuste_lpg_por_coe(
+        coe=coe,
+        pdf="N",
+    )
+
+    print("\nConsulta ajuste LPG por COE ejecutada correctamente.")
+    print(f"COE: {coe}")
+    print("Respuesta normalizada:")
+    print(json.dumps(response, indent=4, ensure_ascii=False))
+
+def run_ajuste_lpg_por_coe(coe: int):
+    """
+    Ejecuta consulta real de ajuste LPG por COE.
+    """
+
+    client = WslpgClient()
+
+    response = client.consultar_ajuste_lpg_por_coe(
+        coe=coe,
+        pdf="N",
+    )
+
+    print("\nConsulta ajuste LPG por COE ejecutada correctamente.")
+    print(f"COE: {coe}")
+    print("Respuesta normalizada:")
+    print(json.dumps(response, indent=4, ensure_ascii=False))
     
 def main():
     """
@@ -1375,6 +1478,18 @@ def main():
         metavar=("TIPO_CPE", "SUCURSAL"),
         help="Consulta ultimo nroOrden CPE por tipoCPE y sucursal.",
     )    
+    
+    parser.add_argument(
+    "--ajuste-lpg-coe",
+    type=int,
+    help="Consulta un ajuste de Liquidacion Primaria de Granos por COE.",
+)
+    
+    parser.add_argument(
+    "--ajuste-lpg-coe",
+    type=int,
+    help="Consulta un ajuste de Liquidacion Primaria de Granos por COE.",
+)
     
     args = parser.parse_args()
 
@@ -1520,6 +1635,20 @@ def main():
             sucursal=int(sucursal),
         )
         return    
+    
+    if args.ajuste_lpg_coe:
+        if args.service != "wslpg":
+            raise ValueError("--ajuste-lpg-coe solo corresponde al servicio wslpg")
+
+        run_ajuste_lpg_por_coe(args.ajuste_lpg_coe)
+        return
+    
+    if args.ajuste_lpg_coe:
+        if args.service != "wslpg":
+            raise ValueError("--ajuste-lpg-coe solo corresponde al servicio wslpg")
+
+        run_ajuste_lpg_por_coe(args.ajuste_lpg_coe)
+        return
     
     parser.print_help()
 

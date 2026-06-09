@@ -1,54 +1,37 @@
-﻿# Entorno virtual
+﻿# Entorno Python
 .venv/
 venv/
-env/
+__pycache__/
+*.pyc
 
-# Variables de entorno y secretos
+# Variables y secretos
 .env
 .env.*
 !.env.example
-
-# Certificados y claves AFIP/ARCA
+secrets/
+*.pem
 *.key
 *.crt
-*.cer
-*.pem
 *.p12
 *.pfx
 
-# Google credentials
-*service-account*.json
+# Credenciales Google / AFIP
+*service_account*.json
 *credentials*.json
-*google*.json
+*credenciales*.json
+*token*.json
 
-# Cache WSAA / tokens
+# Cache / logs / temporales
 cache/
-*.ta
-*token*
-*sign*
-
-# Logs
 logs/
 *.log
-*.txt
+*.tmp
 
-# Python
-__pycache__/
-*.pyc
-*.pyo
-*.pyd
-.pytest_cache/
+# Playwright / navegador persistente
+secrets/playwright_arca_profile/
 
-# IDE
+# IDE / sistema
 .vscode/
 .idea/
-
-# Sistema
 .DS_Store
 Thumbs.db
-
-# Archivos temporales
-tmp/
-temp/
-*.bak
-*.tmp

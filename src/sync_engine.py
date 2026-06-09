@@ -1255,6 +1255,261 @@ def run_sync_cpe_auto(
         hasta_nro_orden=hasta,
     )                
 
+def run_sync_lpg_html(html_path: str):
+    """
+    Sincroniza Liquidaciones Primarias de Granos recibidas desde un HTML descargado de ARCA.
+
+    Flujo:
+    1. Parsear HTML de ARCA buscarLiquidacionesPendientes.do.
+    2. Extraer COE de liquidaciones recibidas.
+    3. Consultar WSLPG por cada COE.
+    4. Normalizar respuesta.
+    5. Insertar o actualizar en hoja LPG usando COE como clave.
+    """
+
+    from src.afip_wsn import WslpgClient
+    from src.arca_lpg_parser import parse_lpg_recibidas_file
+    from src.normalizers import normalize_lpg, normalize_lpg_ajuste
+
+    items = parse_lpg_recibidas_file(html_path)
+
+    print("\nIniciando sincronizacion LPG desde HTML ARCA.")
+    print(f"Archivo HTML: {html_path}")
+    print(f"Liquidaciones detectadas en HTML: {len(items)}")
+
+    if not items:
+        sheets = GoogleSheetsClient()
+        sheets.write_log(
+            modulo="SYNC_LPG_HTML",
+            estado="SIN_DATOS",
+            insertados=0,
+            actualizados=0,
+            errores=0,
+            mensaje=f"No se detectaron liquidaciones en HTML: {html_path}",
+        )
+        print("No se detectaron liquidaciones para sincronizar.")
+        return
+
+    wslpg = WslpgClient()
+
+    normalized_records = []
+    consultas_ok = 0
+    consultas_error = 0
+    coes_con_error = []
+
+    for item in items:
+        coe = item.coe
+
+        try:
+            print(f"\nConsultando LPG por COE={coe}...")
+
+            raw_response = wslpg.consultar_lpg_por_coe(
+                coe=int(coe),
+                pdf="N",
+            )
+
+            if raw_response.get("errores"):
+                errores = raw_response.get("errores") or {}
+                errores_lista = errores.get("error") or []
+
+                if isinstance(errores_lista, dict):
+                    errores_lista = [errores_lista]
+
+                codigos_error = {
+                    str(error.get("codigo"))
+                    for error in errores_lista
+                    if isinstance(error, dict)
+                }
+
+                # Error 1861: la liquidacion es un ajuste.
+                # En ese caso consultamos con ajusteXCoeConsultar.
+                if "1861" in codigos_error:
+                    print(f"COE={coe} corresponde a ajuste. Consultando ajusteXCoeConsultar...")
+
+                    raw_response = wslpg.consultar_ajuste_lpg_por_coe(
+                        coe=int(coe),
+                        pdf="N",
+                    )
+
+                    if raw_response.get("errores"):
+                        consultas_error += 1
+                        coes_con_error.append(
+                            {
+                                "coe": coe,
+                                "tipo": "AJUSTE",
+                                "errores": raw_response.get("errores"),
+                            }
+                        )
+                        print(f"AFIP devolvio errores para ajuste COE={coe}:")
+                        print(json.dumps(raw_response.get("errores"), indent=4, ensure_ascii=False))
+                        continue
+
+                    normalized_record = normalize_lpg_ajuste(raw_response)
+
+                else:
+                    consultas_error += 1
+                    coes_con_error.append(
+                        {
+                            "coe": coe,
+                            "errores": raw_response.get("errores"),
+                        }
+                    )
+                    print(f"AFIP devolvio errores para COE={coe}:")
+                    print(json.dumps(raw_response.get("errores"), indent=4, ensure_ascii=False))
+                    continue
+
+            else:
+                normalized_record = normalize_lpg(raw_response)
+
+            # Enriquecimiento con datos resumen provenientes del HTML.
+            # Aplica tanto a LPG normal como a ajustes.
+            normalized_record["FUENTE_SYNC"] = "ARCA_HTML_RECIBIDAS"
+            normalized_record["FECHA_EMISION_HTML"] = item.fecha_emision
+            normalized_record["CUIT_EMISOR_HTML"] = item.cuit_emisor
+            normalized_record["DENOMINACION_HTML"] = item.denominacion
+            normalized_record["ESTADO_HTML"] = item.estado
+            normalized_record["TIPO_OPERACION_HTML"] = item.tipo_operacion
+            normalized_record["LIQ_CODIGO_HTML"] = item.liq_codigo or ""
+
+            normalized_records.append(normalized_record)
+            consultas_ok += 1
+
+            print(f"LPG consultada correctamente. COE={coe}")
+
+        except Exception as exc:
+            consultas_error += 1
+            coes_con_error.append(
+                {
+                    "coe": coe,
+                    "error": str(exc),
+                }
+            )
+            print(f"Error consultando COE={coe}: {exc}")
+            continue
+
+    sheets = GoogleSheetsClient()
+
+    if not normalized_records:
+        sheets.write_log(
+            modulo="SYNC_LPG_HTML",
+            estado="ERROR",
+            insertados=0,
+            actualizados=0,
+            errores=consultas_error,
+            mensaje=(
+                f"No se pudo sincronizar ninguna LPG desde HTML. "
+                f"Archivo={html_path}. Errores={coes_con_error}"
+            ),
+        )
+        print("\nNo hubo registros LPG sincronizables.")
+        return
+
+    engine = SheetSyncEngine(sheets)
+
+    result = engine.sync_records(
+        sheet_name="LPG",
+        key_field="COE",
+        records=normalized_records,
+        fields_to_compare=[
+            "ESTADO",
+            "KG",
+            "IMPORTE_TOTAL",
+            "FECHA_EMISION",
+            "TIPO_LIQUIDACION",
+            "FUENTE_SYNC",
+            "ESTADO_HTML",
+            "LIQ_CODIGO_HTML",
+            "TIPO_AJUSTE",
+            "PTO_EMISION",
+            "NRO_ORDEN",
+            "NRO_CONTRATO",
+            "COE_AJUSTADO",
+        ],
+        module_name="SYNC_LPG_HTML",
+    )
+
+    print("\nSincronizacion LPG desde HTML finalizada.")
+    print(result)
+    print(f"Consultas OK: {consultas_ok}")
+    print(f"Consultas con error: {consultas_error}")
+
+    if coes_con_error:
+        print("\nCOE con error:")
+        print(json.dumps(coes_con_error, indent=4, ensure_ascii=False))
+
+def run_sync_lpg_web(
+    fecha_desde: str,
+    fecha_hasta: str,
+    output_html_path: str = "data/html_lpg_auto.html",
+    coe: str = "",
+    cuit_emisor: str = "",
+    headless: bool = False,
+):
+    from src.arca_lpg_login_playwright import run_login_and_query
+
+    print("\nIniciando sincronizacion LPG Web ARCA.")
+    print(f"Fecha desde: {fecha_desde}")
+    print(f"Fecha hasta: {fecha_hasta}")
+    print(f"Modo headless: {headless}")
+
+    html_path = run_login_and_query(
+        fecha_desde=fecha_desde,
+        fecha_hasta=fecha_hasta,
+        output_path=output_html_path,
+        coe=coe,
+        cuit_emisor=cuit_emisor,
+        headless=headless,
+    )
+
+    print("\nHTML obtenido correctamente desde ARCA.")
+    print(f"Archivo HTML: {html_path}")
+
+    run_sync_lpg_html(str(html_path))
+
+def run_sync_lpg_web_auto(
+    dias_atras: int = 7,
+    output_html_path: str = "data/html_lpg_auto.html",
+    coe: str = "",
+    cuit_emisor: str = "",
+    headless: bool = False,
+):
+    """
+    Sincroniza LPG recibidas desde ARCA Web usando rango dinamico.
+
+    Calcula:
+        fecha_desde = hoy - dias_atras
+        fecha_hasta = hoy
+
+    Formato requerido por ARCA:
+        dd/mm/yyyy
+    """
+
+    from datetime import datetime, timedelta
+
+    if dias_atras < 0:
+        raise ValueError("--dias-atras no puede ser negativo")
+
+    hoy = datetime.now().date()
+    fecha_desde_dt = hoy - timedelta(days=dias_atras)
+
+    fecha_desde = fecha_desde_dt.strftime("%d/%m/%Y")
+    fecha_hasta = hoy.strftime("%d/%m/%Y")
+
+    print("\nIniciando sincronizacion LPG Web ARCA con rango dinamico.")
+    print(f"Dias atras: {dias_atras}")
+    print(f"Fecha desde calculada: {fecha_desde}")
+    print(f"Fecha hasta calculada: {fecha_hasta}")
+    print(f"Modo headless: {headless}")
+
+    run_sync_lpg_web(
+        fecha_desde=fecha_desde,
+        fecha_hasta=fecha_hasta,
+        output_html_path=output_html_path,
+        coe=coe,
+        cuit_emisor=cuit_emisor,
+        headless=headless,
+    )
+
 def main():
     """
     CLI de prueba para motor de sincronizacion.
@@ -1358,6 +1613,64 @@ def main():
         ),
     )
     
+    parser.add_argument(
+        "--sync-lpg-html",
+        help="Sincroniza LPG recibidas desde un HTML descargado de ARCA.",
+    )
+    
+    parser.add_argument(
+        "--fecha-desde",
+        help="Fecha desde para consulta LPG Web. Formato dd/mm/yyyy.",
+    )
+
+    parser.add_argument(
+        "--fecha-hasta",
+        help="Fecha hasta para consulta LPG Web. Formato dd/mm/yyyy.",
+    )
+
+    parser.add_argument(
+        "--lpg-output-html",
+        default="data/html_lpg_auto.html",
+        help="Ruta de salida del HTML descargado desde ARCA.",
+    )
+
+    parser.add_argument(
+        "--lpg-coe",
+        default="",
+        help="COE especifico opcional para consulta LPG Web.",
+    )
+    
+    parser.add_argument(
+    "--sync-lpg-web",
+    action="store_true",
+    help="Sincroniza LPG recibidas desde ARCA Web usando Playwright.",
+    )
+    
+    parser.add_argument(
+        "--lpg-cuit-emisor",
+        default="",
+        help="CUIT emisor opcional para consulta LPG Web.",
+    )
+
+    parser.add_argument(
+        "--headless",
+        action="store_true",
+        help="Ejecuta Playwright sin ventana visible.",
+    )
+    
+    parser.add_argument(
+    "--sync-lpg-web-auto",
+    action="store_true",
+    help="Sincroniza LPG recibidas desde ARCA Web usando rango dinamico.",
+)
+
+    parser.add_argument(
+        "--dias-atras",
+        type=int,
+        default=7,
+        help="Cantidad de dias hacia atras para consultar LPG Web. Default: 7.",
+    )
+    
     args = parser.parse_args()
 
     if args.test_cp:
@@ -1428,6 +1741,34 @@ def main():
             margen_reproceso=int(args.margen_reproceso),
             active_states=active_states,
             max_rango_auto=int(args.max_rango_auto),
+        )
+        return
+    
+    if args.sync_lpg_html:
+        run_sync_lpg_html(args.sync_lpg_html)
+        return
+    
+    if args.sync_lpg_web:
+        if not args.fecha_desde or not args.fecha_hasta:
+            raise ValueError("--sync-lpg-web requiere --fecha-desde y --fecha-hasta")
+
+        run_sync_lpg_web(
+            fecha_desde=args.fecha_desde,
+            fecha_hasta=args.fecha_hasta,
+            output_html_path=args.lpg_output_html,
+            coe=args.lpg_coe,
+            cuit_emisor=args.lpg_cuit_emisor,
+            headless=args.headless,
+        )
+        return
+    
+    if args.sync_lpg_web_auto:
+        run_sync_lpg_web_auto(
+            dias_atras=args.dias_atras,
+            output_html_path=args.lpg_output_html,
+            coe=args.lpg_coe,
+            cuit_emisor=args.lpg_cuit_emisor,
+            headless=args.headless,
         )
         return
     

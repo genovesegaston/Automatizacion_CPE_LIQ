@@ -386,6 +386,105 @@ def normalize_lpg(raw_lpg: Dict[str, Any]) -> Dict[str, Any]:
         "RAW_JSON": to_raw_json(raw_lpg),
     }
 
+def normalize_lpg_ajuste(raw_ajuste: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Normaliza un ajuste de Liquidacion Primaria de Granos.
+
+    Estructura real observada en WSLPG ajusteXCoeConsultar:
+    {
+        "ajusteUnificado": {
+            "ptoEmision": 1,
+            "nroOrden": 265639,
+            "nroContrato": ...,
+            "coeAjustado": 0,
+            "ajusteCredito": null,
+            "ajusteDebito": {...},
+            "totalesUnificados": {...},
+            "coe": 330131540695,
+            "estado": "AC"
+        },
+        "pdf": null,
+        "errores": null
+    }
+    """
+
+    ajuste = raw_ajuste.get("ajusteUnificado") or {}
+    ajuste_credito = ajuste.get("ajusteCredito") or {}
+    ajuste_debito = ajuste.get("ajusteDebito") or {}
+    totales = ajuste.get("totalesUnificados") or {}
+
+    # Determinamos si el ajuste es credito o debito.
+    if ajuste_debito:
+        tipo_ajuste = "DEBITO"
+        bloque_importe = ajuste_debito
+    elif ajuste_credito:
+        tipo_ajuste = "CREDITO"
+        bloque_importe = ajuste_credito
+    else:
+        tipo_ajuste = ""
+        bloque_importe = {}
+
+    coe = first_available(
+        ajuste,
+        "coe",
+        "COE",
+    )
+
+    fecha_emision = first_available(
+        bloque_importe,
+        "fechaLiquidacion",
+        "fechaEmision",
+        "fecha",
+    )
+
+    estado = first_available(
+        ajuste,
+        "estado",
+        "descripcionEstado",
+    )
+
+    kg = first_available(
+        bloque_importe,
+        "totalPesoNeto",
+        "pesoNeto",
+        "kilos",
+    )
+
+    importe_total = first_available(
+        totales,
+        "importeNeto",
+        "pagoSCondicion",
+        "subTotalGeneral",
+        default=first_available(
+            bloque_importe,
+            "totalNetoAPagar",
+            "totalPagoSegunCondicion",
+            "operacionConIva",
+            "subTotal",
+        ),
+    )
+
+    return {
+        "COE": normalize_string(coe),
+        "FECHA_EMISION": normalize_date(fecha_emision),
+        "ESTADO": normalize_string(estado),
+        "TIPO_LIQUIDACION": "LPG_AJUSTE",
+        "CUIT_EMISOR": "",
+        "CUIT_RECEPTOR": "",
+        "GRANO": "",
+        "KG": normalize_number(kg),
+        "IMPORTE_TOTAL": normalize_number(importe_total),
+        "FECHA_SYNC": now_sync(),
+        "RAW_JSON": to_raw_json(raw_ajuste),
+
+        # Campos adicionales si existen en hoja LPG
+        "FUENTE_SYNC": "ARCA_HTML_RECIBIDAS",
+        "TIPO_AJUSTE": tipo_ajuste,
+        "PTO_EMISION": normalize_string(ajuste.get("ptoEmision")),
+        "NRO_ORDEN": normalize_string(ajuste.get("nroOrden")),
+        "NRO_CONTRATO": normalize_string(ajuste.get("nroContrato")),
+        "COE_AJUSTADO": normalize_string(ajuste.get("coeAjustado")),
+    }
 
 # ============================================================
 # NORMALIZADOR LSG

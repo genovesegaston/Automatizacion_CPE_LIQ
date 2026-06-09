@@ -1,34 +1,49 @@
-# ============================================================
-# Macondo SRL - Sync automatico CPE AFIP/ARCA
-# Ejecuta sync CPE solo entre 08:00 y 18:00
-# ============================================================
+# ============================================
+# Macondo SRL - Sincronizacion AFIP/ARCA
+# CPE + LPG
+# ============================================
 
-$ErrorActionPreference = "Stop"
-
-# Ruta del proyecto
 $ProjectPath = "C:\Users\franc\OneDrive\Escritorio\Web Service AFIP\macondo-afip-sync"
-
-# Ruta Python del entorno virtual
 $PythonPath = Join-Path $ProjectPath ".venv\Scripts\python.exe"
-
-# Carpeta de logs
 $LogDir = Join-Path $ProjectPath "logs"
 
-# Crear carpeta logs si no existe
-if (!(Test-Path $LogDir)) {
-    New-Item -ItemType Directory -Path $LogDir | Out-Null
+$Now = Get-Date
+$Timestamp = $Now.ToString("yyyyMMdd_HHmmss")
+$LogPath = Join-Path $LogDir "afip_sync_$Timestamp.log"
+
+# Ventana horaria operativa
+$StartHour = 8
+$EndHour = 18
+
+# Configuracion CPE
+$TipoCpe = 74
+$Sucursal = 0
+$MargenReproceso = 20
+$MaxRangoAuto = 1000
+
+# Configuracion LPG
+$DiasAtrasLpg = 10
+
+function Write-Log {
+    param (
+        [string]$Message
+    )
+
+    $Line = "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') | $Message"
+    $Line | Out-File -FilePath $LogPath -Encoding UTF8 -Append
+    Write-Host $Line
 }
+
 function Send-GoogleChatAlert {
     param (
         [string]$Title,
-        [string]$Message,
-        [string]$LogPath
+        [string]$Message
     )
 
     $WebhookUrl = $env:MACONDO_CPE_CHAT_WEBHOOK
 
     if ([string]::IsNullOrWhiteSpace($WebhookUrl)) {
-        "Google Chat webhook no configurado. Se omite alerta." | Out-File -FilePath $LogPath -Encoding UTF8 -Append
+        Write-Log "Google Chat webhook no configurado. Se omite alerta."
         return
     }
 
@@ -43,81 +58,111 @@ function Send-GoogleChatAlert {
             -ContentType "application/json; charset=UTF-8" `
             -Body $Payload | Out-Null
 
-        "Alerta enviada a Google Chat." | Out-File -FilePath $LogPath -Encoding UTF8 -Append
+        Write-Log "Alerta enviada a Google Chat."
     }
     catch {
-        "ERROR enviando alerta a Google Chat: $($_.Exception.Message)" | Out-File -FilePath $LogPath -Encoding UTF8 -Append
+        Write-Log "ERROR enviando alerta a Google Chat: $($_.Exception.Message)"
     }
 }
-# Fecha/hora para archivo de log
-$Timestamp = Get-Date -Format "yyyyMMdd_HHmmss"
-$LogPath = Join-Path $LogDir "cpe_sync_$Timestamp.log"
 
-# Hora actual
-$Now = Get-Date
-$Hour = [int]$Now.Hour
-$Minute = [int]$Now.Minute
-$CurrentTimeText = $Now.ToString("HH:mm")
+function Run-Step {
+    param (
+        [string]$StepName,
+        [string[]]$Arguments
+    )
 
-# Ventana operativa
-$StartHour = 8
-$EndHour = 18
+    Write-Log "Iniciando paso: $StepName"
 
-# Registrar inicio
-"============================================================" | Out-File -FilePath $LogPath -Encoding UTF8 -Append
-"Inicio script: $($Now.ToString('yyyy-MM-dd HH:mm:ss'))" | Out-File -FilePath $LogPath -Encoding UTF8 -Append
-"Hora detectada: $CurrentTimeText" | Out-File -FilePath $LogPath -Encoding UTF8 -Append
+    $PreviousErrorActionPreference = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
 
-# Validar ventana horaria
-if ($Hour -lt $StartHour -or $Hour -gt $EndHour) {
-    "Fuera de ventana operativa. No se ejecuta sync." | Out-File -FilePath $LogPath -Encoding UTF8 -Append
-    "Ventana permitida: 08:00 a 18:59" | Out-File -FilePath $LogPath -Encoding UTF8 -Append
-    exit 0
-}
+    & $PythonPath @Arguments >> $LogPath 2>&1
 
-# Validar Python
-if (!(Test-Path $PythonPath)) {
-    "ERROR: No se encontro Python del entorno virtual: $PythonPath" | Out-File -FilePath $LogPath -Encoding UTF8 -Append
-    exit 1
-}
+    $ExitCode = $LASTEXITCODE
+    $ErrorActionPreference = $PreviousErrorActionPreference
 
-# Ir al proyecto
-Set-Location $ProjectPath
+    if ($ExitCode -ne 0) {
+        Write-Log "ERROR en paso: $StepName | Codigo salida: $ExitCode"
 
-# Ejecutar sync CPE
-"Ejecutando sync CPE..." | Out-File -FilePath $LogPath -Encoding UTF8 -Append
-
-# Ejecutar sync CPE capturando stdout y stderr sin que PowerShell trate los logs como error fatal
-$PreviousErrorActionPreference = $ErrorActionPreference
-$ErrorActionPreference = "Continue"
-
-& $PythonPath -m src.sync_engine --sync-cpe-auto 74 0 --margen-reproceso 20 --max-rango-auto 1000 >> $LogPath 2>&1
-
-$ExitCode = $LASTEXITCODE
-$ErrorActionPreference = $PreviousErrorActionPreference
-
-
-
-"Codigo de salida: $ExitCode" | Out-File -FilePath $LogPath -Encoding UTF8 -Append
-"Fin script: $((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))" | Out-File -FilePath $LogPath -Encoding UTF8 -Append
-
-if ($ExitCode -ne 0) {
-    $AlertTitle = "ALERTA Macondo - Error en sincronizacion CPE"
-
-    $AlertMessage = @"
+        $AlertMessage = @"
 Fecha/hora: $((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))
 Equipo: $env:COMPUTERNAME
 Usuario: $env:USERNAME
 Proyecto: macondo-afip-sync
-Modulo: SYNC_CPE_AUTO
+Paso: $StepName
 Codigo de salida: $ExitCode
 Log local: $LogPath
 "@
 
-    Send-GoogleChatAlert `
-        -Title $AlertTitle `
-        -Message $AlertMessage `
-        -LogPath $LogPath
+        Send-GoogleChatAlert `
+            -Title "ALERTA Macondo - Error sincronizacion AFIP/ARCA" `
+            -Message $AlertMessage
+
+        return $false
+    }
+
+    Write-Log "Paso finalizado correctamente: $StepName"
+    return $true
 }
 
-exit $ExitCode
+# ============================================
+# Inicio
+# ============================================
+
+New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+
+Write-Log "============================================"
+Write-Log "Inicio sincronizacion AFIP/ARCA Macondo SRL"
+Write-Log "Proyecto: $ProjectPath"
+Write-Log "Python: $PythonPath"
+Write-Log "Log: $LogPath"
+Write-Log "Hora actual: $($Now.ToString('HH:mm:ss'))"
+Write-Log "============================================"
+
+if (-not (Test-Path $PythonPath)) {
+    Write-Log "ERROR: No existe PythonPath: $PythonPath"
+    Send-GoogleChatAlert `
+        -Title "ALERTA Macondo - Python no encontrado" `
+        -Message "No existe PythonPath: $PythonPath`nLog local: $LogPath"
+    exit 1
+}
+
+if ($Now.Hour -lt $StartHour -or $Now.Hour -gt $EndHour) {
+    Write-Log "Fuera de ventana horaria operativa ($StartHour:00 a $EndHour:59). Se omite ejecucion."
+    exit 0
+}
+
+Set-Location $ProjectPath
+
+# 1. Sincronizacion CPE
+$CpeOk = Run-Step `
+    -StepName "SYNC_CPE_AUTO" `
+    -Arguments @(
+        "-m", "src.sync_engine",
+        "--sync-cpe-auto", "$TipoCpe", "$Sucursal",
+        "--margen-reproceso", "$MargenReproceso",
+        "--max-rango-auto", "$MaxRangoAuto"
+    )
+
+if (-not $CpeOk) {
+    Write-Log "Se detiene el flujo porque fallo CPE."
+    exit 1
+}
+
+# 2. Sincronizacion LPG Web
+$LpgOk = Run-Step `
+    -StepName "SYNC_LPG_WEB_AUTO" `
+    -Arguments @(
+        "-m", "src.sync_engine",
+        "--sync-lpg-web-auto",
+        "--dias-atras", "$DiasAtrasLpg",
+        "--headless"
+    )
+
+if (-not $LpgOk) {
+    Write-Log "Se completo CPE, pero fallo LPG."
+    exit 1
+}
+
+Write-Log "Sincronizacion AFIP/ARCA finalizada correctamente."
+exit 0
