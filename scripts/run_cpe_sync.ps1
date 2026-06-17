@@ -24,6 +24,31 @@ $MaxRangoAuto = 1000
 # Configuracion LPG
 $DiasAtrasLpg = 10
 
+$env:PYTHONUTF8 = "1"
+$env:PYTHONIOENCODING = "utf-8"
+
+# Evita ejecutar demasiado pronto después del arranque del sistema.
+# ARCA/Playwright puede fallar si la red, perfil de navegador o servicios aún no están estabilizados.
+try {
+    $LastBoot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime
+    $BootAgeMinutes = ((Get-Date) - $LastBoot).TotalMinutes
+
+    if ($BootAgeMinutes -lt 5) {
+        Start-Sleep -Seconds 180
+    }
+}
+catch {
+    Start-Sleep -Seconds 60
+}
+
+# Ventana horaria operativa antes de generar log.
+$Now = Get-Date
+
+if ($Now.Hour -lt $StartHour -or $Now.Hour -gt $EndHour) {
+    exit 0
+}
+
+
 function Write-Log {
     param (
         [string]$Message
@@ -68,41 +93,80 @@ function Send-GoogleChatAlert {
 function Run-Step {
     param (
         [string]$StepName,
-        [string[]]$Arguments
+        [string[]]$Arguments,
+        [int]$Retries = 0,
+        [int]$RetryDelaySeconds = 60
     )
 
-    Write-Log "Iniciando paso: $StepName"
+    $MaxAttempts = $Retries + 1
+    $Attempt = 0
 
-    $PreviousErrorActionPreference = $ErrorActionPreference
-    $ErrorActionPreference = "Continue"
+    while ($Attempt -lt $MaxAttempts) {
+        $Attempt++
 
-    & $PythonPath @Arguments >> $LogPath 2>&1
+        Write-Log "Iniciando paso: $StepName | Intento $Attempt de $MaxAttempts"
 
-    $ExitCode = $LASTEXITCODE
-    $ErrorActionPreference = $PreviousErrorActionPreference
+        $TmpOut = Join-Path $env:TEMP "macondo_${StepName}_${PID}_${Attempt}_out.log"
+        $TmpErr = Join-Path $env:TEMP "macondo_${StepName}_${PID}_${Attempt}_err.log"
 
-    if ($ExitCode -ne 0) {
+        try {
+            $Process = Start-Process `
+                -FilePath $PythonPath `
+                -ArgumentList $Arguments `
+                -WorkingDirectory $ProjectPath `
+                -NoNewWindow `
+                -Wait `
+                -PassThru `
+                -RedirectStandardOutput $TmpOut `
+                -RedirectStandardError $TmpErr
+
+            if (Test-Path $TmpOut) {
+                Get-Content $TmpOut | Out-File -FilePath $LogPath -Encoding UTF8 -Append
+            }
+
+            if (Test-Path $TmpErr) {
+                Get-Content $TmpErr | Out-File -FilePath $LogPath -Encoding UTF8 -Append
+            }
+
+            $ExitCode = $Process.ExitCode
+        }
+        catch {
+            $ExitCode = 1
+            Write-Log "ERROR ejecutando proceso del paso ${StepName}: $($_.Exception.Message)"
+        }
+        finally {
+            Remove-Item $TmpOut -ErrorAction SilentlyContinue
+            Remove-Item $TmpErr -ErrorAction SilentlyContinue
+        }
+
+        if ($ExitCode -eq 0) {
+            Write-Log "Paso finalizado correctamente: $StepName"
+            return $true
+        }
+
         Write-Log "ERROR en paso: $StepName | Codigo salida: $ExitCode"
 
-        $AlertMessage = @"
+        if ($Attempt -lt $MaxAttempts) {
+            Write-Log "Reintentando paso $StepName en $RetryDelaySeconds segundos."
+            Start-Sleep -Seconds $RetryDelaySeconds
+        }
+    }
+
+    $AlertMessage = @"
 Fecha/hora: $((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))
 Equipo: $env:COMPUTERNAME
 Usuario: $env:USERNAME
 Proyecto: macondo-afip-sync
 Paso: $StepName
-Codigo de salida: $ExitCode
+Intentos: $MaxAttempts
 Log local: $LogPath
 "@
 
-        Send-GoogleChatAlert `
-            -Title "ALERTA Macondo - Error sincronizacion AFIP/ARCA" `
-            -Message $AlertMessage
+    Send-GoogleChatAlert `
+        -Title "ALERTA Macondo - Error sincronizacion AFIP/ARCA" `
+        -Message $AlertMessage
 
-        return $false
-    }
-
-    Write-Log "Paso finalizado correctamente: $StepName"
-    return $true
+    return $false
 }
 
 # ============================================
@@ -127,11 +191,6 @@ if (-not (Test-Path $PythonPath)) {
     exit 1
 }
 
-if ($Now.Hour -lt $StartHour -or $Now.Hour -gt $EndHour) {
-    Write-Log "Fuera de ventana horaria operativa ($StartHour:00 a $EndHour:59). Se omite ejecucion."
-    exit 0
-}
-
 Set-Location $ProjectPath
 
 # 1. Sincronizacion CPE
@@ -149,7 +208,22 @@ if (-not $CpeOk) {
     exit 1
 }
 
-# 2. Sincronizacion LPG Web
+# 2. Sincronizacion padron_cuit desde CP
+# Este paso consulta solo CUIT faltantes y actualiza cpe_lector al finalizar.
+$PadronOk = Run-Step `
+    -StepName "SYNC_PADRON_CUIT_FROM_CP" `
+    -Arguments @(
+        "-m", "src.sync_engine",
+        "--sync-padron-cuit-from-cp"
+    )
+
+if (-not $PadronOk) {
+    Write-Log "Se completo CPE, pero fallo la sincronizacion de padron_cuit."
+    exit 1
+}
+
+# 3. Sincronizacion LPG Web
+# Se ejecuta en modo visible porque ARCA/LPG no es estable en modo headless.
 $LpgOk = Run-Step `
     -StepName "SYNC_LPG_WEB_AUTO" `
     -Arguments @(
@@ -157,10 +231,50 @@ $LpgOk = Run-Step `
         "--sync-lpg-web-auto",
         "--dias-atras", "$DiasAtrasLpg",
         "--headless"
-    )
+    ) `
+    -Retries 2 `
+    -RetryDelaySeconds 90
 
 if (-not $LpgOk) {
     Write-Log "Se completo CPE, pero fallo LPG."
+    exit 1
+}
+# 4. Sincronizacion padron_cuit desde LPG
+$PadronLpgOk = Run-Step `
+    -StepName "SYNC_PADRON_CUIT_FROM_LPG" `
+    -Arguments @(
+        "-m", "src.sync_engine",
+        "--sync-padron-cuit-from-lpg"
+    )
+
+if (-not $PadronLpgOk) {
+    Write-Log "Se completo LPG, pero fallo la sincronizacion de padron_cuit desde LPG."
+    exit 1
+}
+
+# 5. Actualizacion LPG_LECTOR
+$LpgLectorOk = Run-Step `
+    -StepName "UPDATE_LPG_LECTOR" `
+    -Arguments @(
+        "-m", "src.sync_engine",
+        "--update-lpg-lector"
+    )
+
+if (-not $LpgLectorOk) {
+    Write-Log "Se completo LPG, pero fallo la actualizacion de LPG_LECTOR."
+    exit 1
+}
+
+# 4. Actualizacion LPG_LECTOR
+$LpgLectorOk = Run-Step `
+    -StepName "UPDATE_LPG_LECTOR" `
+    -Arguments @(
+        "-m", "src.sync_engine",
+        "--update-lpg-lector"
+    )
+
+if (-not $LpgLectorOk) {
+    Write-Log "Se completo LPG, pero fallo la actualizacion de LPG_LECTOR."
     exit 1
 }
 

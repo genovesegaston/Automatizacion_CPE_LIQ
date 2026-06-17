@@ -511,7 +511,6 @@ def run_test_sync_cp():
     print("\nPrueba de sincronizacion CP finalizada.")
     print(result)
 
-
 def run_test_update_cp():
     """
     Prueba controlada de actualizacion.
@@ -661,7 +660,6 @@ def run_sync_lpg_coe(coe: int):
 
     print("\nSincronizacion LPG por COE finalizada.")
     print(result)    
-
 
 def run_sync_lsg_coe(coe: int):
     """
@@ -1510,6 +1508,681 @@ def run_sync_lpg_web_auto(
         headless=headless,
     )
 
+def run_update_cpe_lector():
+    """
+    Actualiza la hoja cpe_lector a partir de la hoja CP.
+
+    Flujo:
+    1. Lee CP como base técnica.
+    2. Lee padron_cuit como caché opcional de razones sociales.
+    3. Lee dic_granos como diccionario COD_GRANO -> NOMBRE_GRANO.
+    4. Lee dic_localidades como diccionario provincia/localidad.
+    5. Transforma los registros a formato operativo.
+    6. Reemplaza completamente la hoja cpe_lector.
+    """
+
+    from src.sheets import GoogleSheetsClient
+    from src.cpe_lector import (
+        CPE_LECTOR_COLUMNS,
+        build_cpe_lector_rows,
+    )
+
+    print("\nIniciando actualización de cpe_lector.")
+
+    sheets_client = GoogleSheetsClient()
+
+    cp_rows = sheets_client.read_sheet_as_dicts("CP")
+    print(f"Registros leídos desde CP: {len(cp_rows)}")
+
+    try:
+        padron_rows = sheets_client.read_sheet_as_dicts("padron_cuit")
+    except Exception:
+        padron_rows = []
+        print("No se pudo leer padron_cuit. Se continúa sin razones sociales.")
+
+    try:
+        dic_granos_rows = sheets_client.read_sheet_as_dicts("dic_granos")
+    except Exception:
+        dic_granos_rows = []
+        print("No se pudo leer dic_granos. Se continúa con COD_GRANO.")
+
+    try:
+        dic_localidades_rows = sheets_client.read_sheet_as_dicts("dic_localidades")
+    except Exception:
+        dic_localidades_rows = []
+        print("No se pudo leer dic_localidades. Se continúa con COD_LOC_ORIGEN.")
+
+    print(f"Registros leídos desde padron_cuit: {len(padron_rows)}")
+    print(f"Registros leídos desde dic_granos: {len(dic_granos_rows)}")
+    print(f"Registros leídos desde dic_localidades: {len(dic_localidades_rows)}")
+
+    lector_rows = build_cpe_lector_rows(
+        cp_rows=cp_rows,
+        padron_rows=padron_rows,
+        dic_granos_rows=dic_granos_rows,
+        dic_localidades_rows=dic_localidades_rows,
+    )
+
+    print(f"Registros generados para cpe_lector: {len(lector_rows)}")
+
+    sheets_client.replace_sheet_values(
+        sheet_name="cpe_lector",
+        headers=CPE_LECTOR_COLUMNS,
+        rows=lector_rows,
+    )
+
+    print("Hoja cpe_lector actualizada correctamente.")
+
+def run_sync_dic_granos():
+    """
+    Sincroniza dic_granos desde WSCPE consultarTiposGrano.
+    """
+
+    from src.afip_wsn import WscpeClient
+    from src.cpe_diccionarios import (
+        DIC_GRANOS_COLUMNS,
+        normalize_granos_response,
+    )
+    from src.sheets import GoogleSheetsClient
+
+    print("\nIniciando sincronizacion de dic_granos.")
+
+    client = WscpeClient()
+    response = client.consultar_codigos_grano()
+
+    rows = normalize_granos_response(response)
+
+    print(f"Granos normalizados: {len(rows)}")
+
+    sheets_client = GoogleSheetsClient()
+    sheets_client.replace_sheet_values(
+        sheet_name="dic_granos",
+        headers=DIC_GRANOS_COLUMNS,
+        rows=rows,
+    )
+
+    print("Hoja dic_granos actualizada correctamente.")
+
+def run_sync_dic_localidades(cod_provincia: int | None = None):
+    """
+    Sincroniza dic_localidades desde WSCPE.
+
+    Si cod_provincia viene informado:
+        consulta solo esa provincia.
+
+    Si cod_provincia es None:
+        consulta todas las provincias desde consultarProvincias
+        y luego consulta localidades por cada una.
+    """
+
+    from src.afip_wsn import WscpeClient
+    from src.cpe_diccionarios import (
+        DIC_LOCALIDADES_COLUMNS,
+        normalize_localidades_response,
+        normalize_provincias_response,
+    )
+    from src.sheets import GoogleSheetsClient
+
+    print("\nIniciando sincronizacion de dic_localidades.")
+
+    client = WscpeClient()
+
+    if cod_provincia is not None:
+        provincias = [
+            {
+                "COD_PROVINCIA": str(cod_provincia),
+                "NOMBRE_PROVINCIA": "",
+            }
+        ]
+        print(f"Modo provincia única. COD_PROVINCIA={cod_provincia}")
+    else:
+        print("Consultando provincias WSCPE...")
+        provincias_response = client.consultar_provincias()
+        provincias = normalize_provincias_response(provincias_response)
+        print(f"Provincias detectadas: {len(provincias)}")
+
+    all_rows = []
+
+    for provincia in provincias:
+        cod = str(provincia.get("COD_PROVINCIA", "")).strip()
+        nombre = str(provincia.get("NOMBRE_PROVINCIA", "")).strip()
+
+        if not cod:
+            continue
+
+        print(f"Consultando localidades. Provincia={cod} {nombre}")
+
+        response = client.consultar_localidades_por_provincia(
+            cod_provincia=int(cod),
+        )
+
+        localidad_rows = normalize_localidades_response(
+            response=response,
+            cod_provincia=cod,
+            nombre_provincia=nombre,
+        )
+
+        print(f"Localidades normalizadas para provincia {cod}: {len(localidad_rows)}")
+
+        all_rows.extend(localidad_rows)
+
+    print(f"Total localidades normalizadas: {len(all_rows)}")
+
+    sheets_client = GoogleSheetsClient()
+    sheets_client.replace_sheet_values(
+        sheet_name="dic_localidades",
+        headers=DIC_LOCALIDADES_COLUMNS,
+        rows=all_rows,
+    )
+
+    print("Hoja dic_localidades actualizada correctamente.")
+
+def run_consultar_padron_cuit(cuit: str):
+    """
+    Consulta una CUIT puntual en padrón A13 y muestra la respuesta normalizada.
+    """
+
+    import json
+
+    from src.padron_cuit import (
+        PadronA13Client,
+        normalize_padron_response,
+    )
+
+    print("\nConsultando padrón CUIT.")
+    print(f"CUIT: {cuit}")
+
+    client = PadronA13Client()
+    response = client.consultar_cuit(cuit)
+
+    normalized = normalize_padron_response(
+        cuit=cuit,
+        response=response,
+    )
+
+    print("\nRespuesta normalizada:")
+    print(json.dumps(normalized, indent=4, ensure_ascii=False))
+
+def run_sync_padron_cuit_from_cp():
+    """
+    Sincroniza padron_cuit a partir de los CUIT detectados en CP.
+
+    Flujo:
+    1. Lee CP.
+    2. Extrae CUIT_DESTINO y CUIT_DESTINATARIO únicos.
+    3. Lee padron_cuit existente.
+    4. Consulta solo CUIT faltantes contra ws_sr_padron_a13.
+    5. Actualiza padron_cuit.
+    6. Reconstruye cpe_lector.
+    """
+
+    import time
+
+    from src.sheets import GoogleSheetsClient
+    from src.padron_cuit import (
+        PADRON_CUIT_COLUMNS,
+        PadronA13Client,
+        normalize_padron_response,
+        normalize_key,
+    )
+
+    print("\nIniciando sincronización de padron_cuit desde CP.")
+
+    sheets_client = GoogleSheetsClient()
+
+    cp_rows = sheets_client.read_sheet_as_dicts("CP")
+    print(f"Registros leídos desde CP: {len(cp_rows)}")
+
+    cuit_set = set()
+
+    for row in cp_rows:
+        for field in ["CUIT_DESTINO", "CUIT_DESTINATARIO"]:
+            cuit = normalize_key(row.get(field, ""))
+
+            if cuit and cuit.isdigit() and len(cuit) == 11:
+                cuit_set.add(cuit)
+
+    cuit_list = sorted(cuit_set)
+    print(f"CUIT únicos detectados en CP: {len(cuit_list)}")
+
+    try:
+        existing_rows = sheets_client.read_sheet_as_dicts("padron_cuit")
+    except Exception:
+        existing_rows = []
+        print("No se pudo leer padron_cuit. Se crea desde cero.")
+
+    existing_index = {}
+
+    for row in existing_rows:
+        cuit = normalize_key(row.get("CUIT", ""))
+
+        if cuit:
+            existing_index[cuit] = row
+
+    faltantes = [
+        cuit
+        for cuit in cuit_list
+        if cuit not in existing_index
+    ]
+
+    print(f"CUIT ya existentes en padron_cuit: {len(existing_index)}")
+    print(f"CUIT faltantes a consultar: {len(faltantes)}")
+
+    new_rows = []
+
+    if faltantes:
+        client = PadronA13Client()
+
+        for index, cuit in enumerate(faltantes, start=1):
+            print(f"Consultando CUIT {index}/{len(faltantes)}: {cuit}")
+
+            try:
+                response = client.consultar_cuit(cuit)
+                normalized = normalize_padron_response(
+                    cuit=cuit,
+                    response=response,
+                )
+
+                new_rows.append(normalized)
+
+                print(
+                    f"CUIT consultado correctamente: {cuit} | "
+                    f"{normalized.get('RAZON_SOCIAL', '')}"
+                )
+
+            except Exception as exc:
+                error_row = {
+                    "CUIT": cuit,
+                    "RAZON_SOCIAL": "",
+                    "TIPO_PERSONA": "",
+                    "ESTADO": "ERROR",
+                    "FUENTE": "ws_sr_padron_a13",
+                    "FECHA_CONSULTA": "",
+                    "RAW_JSON": str(exc),
+                }
+
+                new_rows.append(error_row)
+
+                print(f"ERROR consultando CUIT {cuit}: {exc}")
+
+            time.sleep(0.2)
+
+    final_index = dict(existing_index)
+
+    for row in new_rows:
+        cuit = normalize_key(row.get("CUIT", ""))
+
+        if cuit:
+            final_index[cuit] = row
+
+    final_rows = [
+        final_index[cuit]
+        for cuit in sorted(final_index.keys())
+    ]
+
+    print(f"Registros finales en padron_cuit: {len(final_rows)}")
+
+    sheets_client.replace_sheet_values(
+        sheet_name="padron_cuit",
+        headers=PADRON_CUIT_COLUMNS,
+        rows=final_rows,
+    )
+
+    print("Hoja padron_cuit actualizada correctamente.")
+
+    print("\nActualizando cpe_lector con razones sociales.")
+    run_update_cpe_lector()
+
+def run_inspect_lpg_raw_fields(limit: int = 5):
+    """
+    Inspecciona los RAW_JSON de la hoja LPG para identificar campos disponibles
+    en la respuesta SOAP de liquidaciones.
+
+    Genera un archivo de auditoria en:
+        data/lpg_raw_field_audit.txt
+    """
+
+    import json
+    from pathlib import Path
+    from typing import Any
+
+    from src.sheets import GoogleSheetsClient
+
+    print("\nIniciando inspeccion de RAW_JSON de LPG.")
+
+    sheets_client = GoogleSheetsClient()
+    lpg_rows = sheets_client.read_sheet_as_dicts("LPG")
+
+    print(f"Registros leidos desde LPG: {len(lpg_rows)}")
+
+    output_path = Path("data/lpg_raw_field_audit.txt")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    keywords = [
+        "fecha",
+        "coe",
+        "grano",
+        "producto",
+        "kilo",
+        "kg",
+        "tn",
+        "neto",
+        "precio",
+        "importe",
+        "flete",
+        "dedu",
+        "retenc",
+        "percep",
+        "ganancia",
+        "iva",
+        "total",
+        "pagar",
+        "cbu",
+        "condicion",
+        "condiciones",
+        "emisor",
+        "comprador",
+        "vendedor",
+        "contraparte",
+        "razon",
+        "cuit",
+    ]
+
+    def flatten_json(value: Any, prefix: str = "") -> list[tuple[str, Any]]:
+        fields: list[tuple[str, Any]] = []
+
+        if isinstance(value, dict):
+            for key, nested_value in value.items():
+                path = f"{prefix}.{key}" if prefix else str(key)
+                fields.extend(flatten_json(nested_value, path))
+
+        elif isinstance(value, list):
+            for index, item in enumerate(value):
+                path = f"{prefix}[{index}]"
+                fields.extend(flatten_json(item, path))
+
+        else:
+            fields.append((prefix, value))
+
+        return fields
+
+    lines: list[str] = []
+    inspected = 0
+
+    for row_index, row in enumerate(lpg_rows, start=1):
+        raw_json = str(row.get("RAW_JSON", "")).strip()
+        coe = str(row.get("COE", "")).strip()
+
+        if not raw_json:
+            continue
+
+        try:
+            data = json.loads(raw_json)
+        except Exception as exc:
+            lines.append("=" * 100)
+            lines.append(f"FILA LPG: {row_index} | COE: {coe}")
+            lines.append(f"ERROR parseando RAW_JSON: {exc}")
+            continue
+
+        inspected += 1
+
+        lines.append("=" * 100)
+        lines.append(f"FILA LPG: {row_index} | COE: {coe}")
+        lines.append("-" * 100)
+        lines.append("CAMPOS RELEVANTES DETECTADOS:")
+        lines.append("")
+
+        flattened = flatten_json(data)
+
+        relevant_fields = []
+
+        for path, value in flattened:
+            path_lower = path.lower()
+
+            if any(keyword in path_lower for keyword in keywords):
+                relevant_fields.append((path, value))
+
+        for path, value in relevant_fields:
+            value_text = str(value)
+
+            if len(value_text) > 300:
+                value_text = value_text[:300] + "..."
+
+            lines.append(f"{path} = {value_text}")
+
+        lines.append("")
+        lines.append("PRIMER NIVEL DEL JSON:")
+        lines.append("")
+
+        if isinstance(data, dict):
+            for key in data.keys():
+                lines.append(f"- {key}")
+
+        lines.append("")
+
+        if inspected >= limit:
+            break
+
+    output_path.write_text("\n".join(lines), encoding="utf-8", errors="replace")
+
+    print(f"Registros inspeccionados: {inspected}")
+    print(f"Archivo generado: {output_path}")
+
+def run_update_lpg_lector():
+    """
+    Actualiza la hoja LPG_LECTOR a partir de LPG.
+
+    Flujo:
+    1. Lee LPG como base tecnica SOAP.
+    2. Lee padron_cuit para convertir CUIT_COMPRADOR en contraparte.
+    3. Lee dic_granos para convertir COD_GRANO en nombre de grano.
+    4. Genera vista operativa LPG_LECTOR.
+    """
+
+    from src.sheets import GoogleSheetsClient
+    from src.lpg_lector import (
+        LPG_LECTOR_COLUMNS,
+        build_lpg_lector_rows,
+    )
+
+    print("\nIniciando actualizacion de LPG_LECTOR.")
+
+    sheets_client = GoogleSheetsClient()
+
+    lpg_rows = sheets_client.read_sheet_as_dicts("LPG")
+    print(f"Registros leidos desde LPG: {len(lpg_rows)}")
+
+    try:
+        padron_rows = sheets_client.read_sheet_as_dicts("padron_cuit")
+    except Exception:
+        padron_rows = []
+        print("No se pudo leer padron_cuit. Se continua usando CUIT como contraparte.")
+
+    try:
+        dic_granos_rows = sheets_client.read_sheet_as_dicts("dic_granos")
+    except Exception:
+        dic_granos_rows = []
+        print("No se pudo leer dic_granos. Se continua usando COD_GRANO como grano.")
+
+    print(f"Registros leidos desde padron_cuit: {len(padron_rows)}")
+    print(f"Registros leidos desde dic_granos: {len(dic_granos_rows)}")
+
+    lector_rows = build_lpg_lector_rows(
+        lpg_rows=lpg_rows,
+        padron_rows=padron_rows,
+        dic_granos_rows=dic_granos_rows,
+    )
+
+    print(f"Registros generados para LPG_LECTOR: {len(lector_rows)}")
+
+    sheets_client.replace_sheet_values(
+        sheet_name="LPG_LECTOR",
+        headers=LPG_LECTOR_COLUMNS,
+        rows=lector_rows,
+    )
+
+    print("Hoja LPG_LECTOR actualizada correctamente.")
+
+def run_sync_padron_cuit_from_lpg():
+    """
+    Sincroniza padron_cuit a partir de los CUIT detectados en LPG.
+
+    Toma principalmente:
+    - liquidacion.cuitComprador
+    - posibles CUIT alternativos en RAW_JSON para ajustes
+    """
+
+    import json
+    import time
+
+    from src.sheets import GoogleSheetsClient
+    from src.padron_cuit import (
+        PADRON_CUIT_COLUMNS,
+        PadronA13Client,
+        normalize_padron_response,
+        normalize_key,
+    )
+
+    print("\nIniciando sincronizacion de padron_cuit desde LPG.")
+
+    sheets_client = GoogleSheetsClient()
+
+    lpg_rows = sheets_client.read_sheet_as_dicts("LPG")
+    print(f"Registros leidos desde LPG: {len(lpg_rows)}")
+
+    def collect_cuits_from_json(value):
+        cuits = set()
+
+        if isinstance(value, dict):
+            for key, nested_value in value.items():
+                key_lower = str(key).lower()
+
+                if "cuit" in key_lower:
+                    cuit = normalize_key(nested_value)
+
+                    if cuit and cuit.isdigit() and len(cuit) == 11:
+                        cuits.add(cuit)
+
+                cuits.update(collect_cuits_from_json(nested_value))
+
+        elif isinstance(value, list):
+            for item in value:
+                cuits.update(collect_cuits_from_json(item))
+
+        return cuits
+
+    cuit_set = set()
+
+    for row in lpg_rows:
+        raw_json = str(row.get("RAW_JSON", "")).strip()
+
+        if raw_json:
+            try:
+                data = json.loads(raw_json)
+                cuit_set.update(collect_cuits_from_json(data))
+            except Exception:
+                pass
+
+        for field in [
+            "CUIT_COMPRADOR",
+            "CUIT_CONTRAPARTE",
+            "CUIT_EMISOR",
+            "CUIT_VENDEDOR",
+        ]:
+            cuit = normalize_key(row.get(field, ""))
+
+            if cuit and cuit.isdigit() and len(cuit) == 11:
+                cuit_set.add(cuit)
+
+    cuit_list = sorted(cuit_set)
+    print(f"CUIT unicos detectados en LPG: {len(cuit_list)}")
+
+    try:
+        existing_rows = sheets_client.read_sheet_as_dicts("padron_cuit")
+    except Exception:
+        existing_rows = []
+        print("No se pudo leer padron_cuit. Se crea desde cero.")
+
+    existing_index = {}
+
+    for row in existing_rows:
+        cuit = normalize_key(row.get("CUIT", ""))
+
+        if cuit:
+            existing_index[cuit] = row
+
+    faltantes = [
+        cuit
+        for cuit in cuit_list
+        if cuit not in existing_index
+    ]
+
+    print(f"CUIT ya existentes en padron_cuit: {len(existing_index)}")
+    print(f"CUIT faltantes a consultar: {len(faltantes)}")
+
+    new_rows = []
+
+    if faltantes:
+        client = PadronA13Client()
+
+        for index, cuit in enumerate(faltantes, start=1):
+            print(f"Consultando CUIT {index}/{len(faltantes)}: {cuit}")
+
+            try:
+                response = client.consultar_cuit(cuit)
+
+                normalized = normalize_padron_response(
+                    cuit=cuit,
+                    response=response,
+                )
+
+                new_rows.append(normalized)
+
+                print(
+                    f"CUIT consultado correctamente: {cuit} | "
+                    f"{normalized.get('RAZON_SOCIAL', '')}"
+                )
+
+            except Exception as exc:
+                error_row = {
+                    "CUIT": cuit,
+                    "RAZON_SOCIAL": "",
+                    "TIPO_PERSONA": "",
+                    "ESTADO": "ERROR",
+                    "FUENTE": "ws_sr_padron_a13",
+                    "FECHA_CONSULTA": "",
+                    "RAW_JSON": str(exc),
+                }
+
+                new_rows.append(error_row)
+
+                print(f"ERROR consultando CUIT {cuit}: {exc}")
+
+            time.sleep(0.2)
+
+    final_index = dict(existing_index)
+
+    for row in new_rows:
+        cuit = normalize_key(row.get("CUIT", ""))
+
+        if cuit:
+            final_index[cuit] = row
+
+    final_rows = [
+        final_index[cuit]
+        for cuit in sorted(final_index.keys())
+    ]
+
+    print(f"Registros finales en padron_cuit: {len(final_rows)}")
+
+    sheets_client.replace_sheet_values(
+        sheet_name="padron_cuit",
+        headers=PADRON_CUIT_COLUMNS,
+        rows=final_rows,
+    )
+
+    print("Hoja padron_cuit actualizada correctamente desde LPG.")
+
 def main():
     """
     CLI de prueba para motor de sincronizacion.
@@ -1671,7 +2344,81 @@ def main():
         help="Cantidad de dias hacia atras para consultar LPG Web. Default: 7.",
     )
     
+    parser.add_argument(
+    "--update-cpe-lector",
+    action="store_true",
+    help="Actualiza la hoja cpe_lector desde CP.",
+    )
+    
+    parser.add_argument(
+    "--sync-dic-granos",
+    action="store_true",
+    help="Sincroniza dic_granos desde WSCPE.",
+)
+
+    parser.add_argument(
+        "--sync-dic-localidades",
+        action="store_true",
+        help="Sincroniza dic_localidades desde WSCPE.",
+    )
+
+    parser.add_argument(
+        "--cod-provincia",
+        type=int,
+        help="Código de provincia opcional para sincronizar localidades de una sola provincia.",
+    )
+
+    parser.add_argument(
+        "--consultar-padron-cuit",
+        help="Consulta una CUIT puntual en padrón A13.",
+    )
+    
+    parser.add_argument(
+        "--sync-padron-cuit-from-cp",
+        action="store_true",
+        help="Sincroniza padron_cuit con CUIT detectados en CP.",
+    )
+    
+    parser.add_argument(
+    "--inspect-lpg-raw-fields",
+    action="store_true",
+    help="Inspecciona RAW_JSON de LPG para detectar campos disponibles.",
+)
+
+    parser.add_argument(
+        "--inspect-lpg-limit",
+        type=int,
+        default=5,
+        help="Cantidad de registros LPG a inspeccionar.",
+    )
+    
+    parser.add_argument(
+        "--update-lpg-lector",
+        action="store_true",
+        help="Actualiza LPG_LECTOR desde LPG.",
+    )
+    
+    parser.add_argument(
+        "--sync-padron-cuit-from-lpg",
+        action="store_true",
+        help="Sincroniza padron_cuit con CUIT detectados en LPG.",
+    )
+    
     args = parser.parse_args()
+
+    if args.sync_padron_cuit_from_lpg:
+        run_sync_padron_cuit_from_lpg()
+        return
+    
+    if args.inspect_lpg_raw_fields:
+        run_inspect_lpg_raw_fields(
+            limit=args.inspect_lpg_limit,
+        )
+        return
+    
+    if args.update_cpe_lector:
+        run_update_cpe_lector()
+        return
 
     if args.test_cp:
         run_test_sync_cp()
@@ -1772,6 +2519,28 @@ def main():
         )
         return
     
+    if args.sync_dic_granos:
+        run_sync_dic_granos()
+        return
+
+    if args.sync_dic_localidades:
+        run_sync_dic_localidades(
+            cod_provincia=args.cod_provincia,
+        )
+        return
+    
+    if args.consultar_padron_cuit:
+        run_consultar_padron_cuit(args.consultar_padron_cuit)
+        return
+    
+    if args.sync_padron_cuit_from_cp:
+        run_sync_padron_cuit_from_cp()
+        return
+    
+    if args.update_lpg_lector:
+        run_update_lpg_lector()
+        return
+            
     parser.print_help()
     
 if __name__ == "__main__":

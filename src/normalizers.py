@@ -261,7 +261,6 @@ def normalize_cp(raw_cp: Dict[str, Any]) -> Dict[str, Any]:
         "DESVIO": "",
         "FECHA_SYNC": now_sync(),
         "RAW_JSON": to_raw_json(cleaned_raw),
-
         "TIPO_CPE": normalize_string(cabecera.get("tipoCartaPorte")),
         "SUCURSAL": normalize_string(cabecera.get("sucursal")),
         "NRO_ORDEN": normalize_string(cabecera.get("nroOrden")),
@@ -277,6 +276,7 @@ def normalize_cp(raw_cp: Dict[str, Any]) -> Dict[str, Any]:
         "PATENTE_CHASIS": normalize_string(patente_chasis),
         "PATENTE_ACOPLADO": normalize_string(patente_acoplado),
         "COD_GRANO": normalize_string(datos_carga.get("codGrano")),
+        "COSECHA": normalize_string(datos_carga.get("cosecha")),
         "COD_PROV_ORIGEN": normalize_string(origen.get("codProvincia")),
         "COD_LOC_ORIGEN": normalize_string(origen.get("codLocalidad")),
         "COD_PROV_DESTINO": normalize_string(destino.get("codProvincia")),

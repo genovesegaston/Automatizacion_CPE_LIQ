@@ -406,6 +406,49 @@ class WscpeClient(BaseAfipSoapClient):
             operation_name="consultarProvincias",
             auth=auth,
         )
+
+    def consultar_codigos_grano(self) -> Dict[str, Any]:
+        """
+        Consulta tipos de grano en WSCPE.
+
+        Metodo AFIP/ARCA:
+            consultarTiposGrano
+        """
+
+        auth = self.get_auth()
+
+        return self.call_authenticated_operation(
+            operation_name="consultarTiposGrano",
+            auth=auth,
+        )
+
+    def consultar_localidades_por_provincia(self, cod_provincia: int) -> Dict[str, Any]:
+        """
+        Consulta localidades por provincia en WSCPE.
+
+        Metodo SOAP:
+            consultarLocalidadesPorProvincia
+        """
+
+        from zeep.helpers import serialize_object
+
+        auth = self.get_auth()
+
+        solicitud = {
+            "codProvincia": cod_provincia
+        }
+
+        logger.info(
+            "Consultando localidades por provincia. COD_PROVINCIA=%s",
+            cod_provincia,
+        )
+
+        response = self.client.service.consultarLocalidadesPorProvincia(
+            auth,
+            solicitud,
+        )
+
+        return serialize_object(response)
    
     def consultar_cpe_automotor(
         self,
@@ -1063,6 +1106,41 @@ def run_provincias(service: str):
     print("Respuesta normalizada:")
     print(json.dumps(response, indent=4, ensure_ascii=False))
 
+def run_tipos_grano(service: str):
+    """
+    Ejecuta consulta autenticada de tipos de grano.
+    """
+
+    if service != "wscpe":
+        raise ValueError("--tipos-grano solo corresponde al servicio wscpe")
+
+    client = build_client(service)
+    response = client.consultar_tipos_grano()
+
+    print("\nConsulta tipos de grano ejecutada correctamente.")
+    print(f"Servicio: {service}")
+    print("Respuesta normalizada:")
+    print(json.dumps(response, indent=4, ensure_ascii=False))
+
+def run_localidades_por_provincia(service: str, cod_provincia: int):
+    """
+    Ejecuta consulta autenticada de localidades por provincia.
+    """
+
+    if service != "wscpe":
+        raise ValueError("--localidades-provincia solo corresponde al servicio wscpe")
+
+    client = build_client(service)
+    response = client.consultar_localidades_por_provincia(
+        cod_provincia=cod_provincia,
+    )
+
+    print("\nConsulta localidades por provincia ejecutada correctamente.")
+    print(f"Servicio: {service}")
+    print(f"Provincia: {cod_provincia}")
+    print("Respuesta normalizada:")
+    print(json.dumps(response, indent=4, ensure_ascii=False))
+
 def run_lpg_por_coe(coe: int):
     """
     Ejecuta consulta real de LPG por COE.
@@ -1484,13 +1562,19 @@ def main():
     type=int,
     help="Consulta un ajuste de Liquidacion Primaria de Granos por COE.",
 )
-    
+
     parser.add_argument(
-    "--ajuste-lpg-coe",
-    type=int,
-    help="Consulta un ajuste de Liquidacion Primaria de Granos por COE.",
-)
-    
+        "--tipos-grano",
+        action="store_true",
+        help="Consulta tipos de grano WSCPE.",
+    )
+
+    parser.add_argument(
+        "--localidades-provincia",
+        type=int,
+        help="Consulta localidades WSCPE para una provincia.",
+    )
+
     args = parser.parse_args()
 
     if args.dummy:
@@ -1648,6 +1732,17 @@ def main():
             raise ValueError("--ajuste-lpg-coe solo corresponde al servicio wslpg")
 
         run_ajuste_lpg_por_coe(args.ajuste_lpg_coe)
+        return
+ 
+    if args.tipos_grano:
+        run_tipos_grano(args.service)
+        return
+
+    if args.localidades_provincia:
+        run_localidades_por_provincia(
+            service=args.service,
+            cod_provincia=args.localidades_provincia,
+        )
         return
     
     parser.print_help()

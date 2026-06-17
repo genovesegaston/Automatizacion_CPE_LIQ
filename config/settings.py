@@ -110,3 +110,17 @@ GOOGLE_SHEET_ID = os.getenv("GOOGLE_SHEET_ID")
 
 GOOGLE_CHAT_WEBHOOK_URL = os.getenv("GOOGLE_CHAT_WEBHOOK_URL")
 ALERT_EMAILS = os.getenv("ALERT_EMAILS")
+
+# ============================================================
+# PADRON PARA RAZONES SOCIALES POR CUIT
+# ============================================================
+
+AFIP_PADRON_A13_WSDL_PROD = os.getenv(
+    "AFIP_PADRON_A13_WSDL_PROD",
+    "https://aws.afip.gov.ar/sr-padron/webservices/personaServiceA13?WSDL",
+)
+
+AFIP_PADRON_A13_WSDL_HOMO = os.getenv(
+    "AFIP_PADRON_A13_WSDL_HOMO",
+    "https://awshomo.afip.gov.ar/sr-padron/webservices/personaServiceA13?WSDL",
+)

@@ -58,6 +58,28 @@ SHEET_HEADERS = {
         "DESVIO",
         "FECHA_SYNC",
         "RAW_JSON",
+        "TIPO_CPE",
+        "SUCURSAL",
+        "NRO_ORDEN",
+        "FECHA_VENCIMIENTO",
+        "PESO_BRUTO_DESCARGA",
+        "PESO_TARA_DESCARGA",
+        "PESO_NETO_DESCARGA",
+        "CUIT_ORIGEN",
+        "CUIT_DESTINO",
+        "CUIT_DESTINATARIO",
+        "CUIT_TRANSPORTISTA",
+        "CUIT_CHOFER",
+        "PATENTE_CHASIS",
+        "PATENTE_ACOPLADO",
+        "COD_GRANO",
+        "COSECHA",
+        "COD_PROV_ORIGEN",
+        "COD_LOC_ORIGEN",
+        "COD_PROV_DESTINO",
+        "COD_LOC_DESTINO",
+        "PLANTA_DESTINO",
+        "FECHA_PARTIDA",
     ],
     "LPG": [
         "COE",
@@ -107,6 +129,76 @@ SHEET_HEADERS = {
         "VALOR",
         "DESCRIPCION",
         "ACTIVO",
+    ],
+    "cpe_lector": [
+        "NOMBRE_GRANO",
+        "CAMPAÑA",
+        "NOMBRE_LOCALIDAD",
+        "CTG",
+        "FECHA_EMISION",
+        "ESTADO",
+        "PESO_BRUTO_DESCARGA",
+        "PESO_TARA_DESCARGA",
+        "PESO_NETO_DESCARGA",
+        "FECHA_DESCARGA",
+        "DESVIO",
+        "NRO_ORDEN",
+        "FECHA_VENCIMIENTO",
+        "PESO_BRUTO",
+        "PESO_TARA",
+        "PESO_NETO",
+        "CUIT_DESTINO",
+        "RAZON_SOCIAL_DESTINO",
+        "CUIT_DESTINATARIO",
+        "RAZON_SOCIAL_DESTINATARIO",
+    ],
+    "padron_cuit": [
+        "CUIT",
+        "RAZON_SOCIAL",
+        "FUENTE",
+        "FECHA_CONSULTA",
+    ],
+    "dic_granos": [
+        "COD_GRANO",
+        "NOMBRE_GRANO",
+        "FECHA_SYNC",
+    ],
+    "dic_localidades": [
+        "COD_PROVINCIA",
+        "NOMBRE_PROVINCIA",
+        "COD_LOCALIDAD",
+        "NOMBRE_LOCALIDAD",
+        "FECHA_SYNC",
+    ],
+    "padron_cuit": [
+        "CUIT",
+        "RAZON_SOCIAL",
+        "TIPO_PERSONA",
+        "ESTADO",
+        "FUENTE",
+        "FECHA_CONSULTA",
+        "RAW_JSON",
+    ],
+    "LPG_LECTOR": [
+        "FECHA",
+        "CONTRAPARTE",
+        "CUIT_CONTRAPARTE",
+        "GRANO",
+        "COD_GRANO",
+        "COE",
+        "KG_NETOS_LIQUIDADOS",
+        "TN_NETAS_LIQUIDADAS",
+        "PRECIO_VENTA_PROMEDIO",
+        "FLETE",
+        "DEDUCCIONES",
+        "RETENCION_GANANCIAS",
+        "RETENCION_IVA",
+        "TOTAL_RETENCIONES",
+        "TOTAL_PERCEPCIONES",
+        "TOTAL_OPERACION",
+        "NETO_A_COBRAR",
+        "PAGO_CBU",
+        "PAGO_CC",
     ],
 }
 
@@ -267,7 +359,111 @@ class GoogleSheetsClient:
         ).execute()
 
         return result
+    
+    def ensure_sheet_exists(self, sheet_name: str) -> None:
+        """
+        Verifica si una hoja existe dentro del Spreadsheet.
+        Si no existe, la crea.
+        """
 
+        spreadsheet = self.service.spreadsheets().get(
+            spreadsheetId=self.sheet_id,
+        ).execute()
+
+        existing_sheets = {
+            sheet["properties"]["title"]
+            for sheet in spreadsheet.get("sheets", [])
+        }
+
+        if sheet_name in existing_sheets:
+            return
+
+        request_body = {
+            "requests": [
+                {
+                    "addSheet": {
+                        "properties": {
+                            "title": sheet_name
+                        }
+                    }
+                }
+            ]
+        }
+
+        self.service.spreadsheets().batchUpdate(
+            spreadsheetId=self.sheet_id,
+            body=request_body,
+        ).execute()
+
+        logger.info("Hoja creada en Google Sheets: %s", sheet_name)
+        
+    def clear_range(self, range_name: str) -> Dict[str, Any]:
+        """
+        Limpia un rango completo de celdas.
+        """
+
+        return self.service.spreadsheets().values().clear(
+            spreadsheetId=self.sheet_id,
+            range=range_name,
+            body={},
+        ).execute()
+
+    def read_sheet_as_dicts(self, sheet_name: str) -> List[Dict[str, Any]]:
+        """
+        Lee una hoja completa y devuelve una lista de diccionarios usando la primera fila como encabezado.
+        """
+
+        values = self.read_range(f"{sheet_name}!A:ZZ")
+
+        if not values:
+            return []
+
+        headers = [str(header).strip() for header in values[0]]
+
+        rows: List[Dict[str, Any]] = []
+
+        for raw_row in values[1:]:
+            row_dict: Dict[str, Any] = {}
+
+            for index, header in enumerate(headers):
+                value = raw_row[index] if index < len(raw_row) else ""
+                row_dict[header] = value
+
+            if any(str(value).strip() for value in row_dict.values()):
+                rows.append(row_dict)
+
+        return rows
+
+    def replace_sheet_values(
+        self,
+        sheet_name: str,
+        headers: List[str],
+        rows: List[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        """
+        Reemplaza el contenido completo de una hoja con encabezados y filas nuevas.
+        No elimina la hoja: solo limpia valores y vuelve a escribir.
+        """
+
+        self.ensure_sheet_exists(sheet_name=sheet_name)
+
+        values: List[List[Any]] = [headers]
+
+        for row in rows:
+            values.append(
+                [
+                    row.get(header, "")
+                    for header in headers
+                ]
+            )
+
+        self.clear_range(f"{sheet_name}!A:ZZ")
+
+        return self.write_range(
+            range_name=f"{sheet_name}!A1",
+            values=values,
+        )
+        
     # ========================================================
     # ADMINISTRACION DE HOJAS
     # ========================================================
@@ -330,44 +526,58 @@ class GoogleSheetsClient:
             body=body,
         ).execute()
 
-    def ensure_sheets_exist(self, sheet_names: List[str]) -> None:
+    def ensure_sheet_exists(self, sheet_name: str) -> None:
         """
-        Crea todas las hojas requeridas si faltan.
+        Verifica si una hoja existe dentro del Spreadsheet.
+        Si no existe, la crea.
+
+        La validacion se hace de forma tolerante para evitar intentar crear
+        una hoja ya existente por diferencias de espacios o mayusculas.
         """
 
-        existing = self.get_existing_sheet_names()
+        target_name = str(sheet_name).strip()
+        target_key = target_name.lower()
 
-        requests = []
-
-        for sheet_name in sheet_names:
-            if sheet_name not in existing:
-                logger.info("Programando creacion de hoja: %s", sheet_name)
-                requests.append(
-                    {
-                        "addSheet": {
-                            "properties": {
-                                "title": sheet_name,
-                            }
-                        }
-                    }
-                )
-            else:
-                logger.info("Hoja existente: %s", sheet_name)
-
-        if not requests:
-            logger.info("No hay hojas nuevas para crear.")
-            return
-
-        body = {
-            "requests": requests
-        }
-
-        self.service.spreadsheets().batchUpdate(
+        spreadsheet = self.service.spreadsheets().get(
             spreadsheetId=self.sheet_id,
-            body=body,
         ).execute()
 
-        logger.info("Hojas faltantes creadas correctamente.")
+        existing_sheets = {
+            str(sheet["properties"]["title"]).strip().lower()
+            for sheet in spreadsheet.get("sheets", [])
+        }
+
+        if target_key in existing_sheets:
+            return
+
+        request_body = {
+            "requests": [
+                {
+                    "addSheet": {
+                        "properties": {
+                            "title": target_name
+                        }
+                    }
+                }
+            ]
+        }
+
+        try:
+            self.service.spreadsheets().batchUpdate(
+                spreadsheetId=self.sheet_id,
+                body=request_body,
+            ).execute()
+
+            logger.info("Hoja creada en Google Sheets: %s", target_name)
+
+        except HttpError as exc:
+            message = str(exc)
+
+            if "already exists" in message or "A sheet with the name" in message:
+                logger.info("La hoja ya existe en Google Sheets: %s", target_name)
+                return
+
+            raise
 
     def get_header_row(self, sheet_name: str) -> List[Any]:
         """
