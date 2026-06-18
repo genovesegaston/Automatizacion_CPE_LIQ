@@ -1736,14 +1736,20 @@ def run_sync_padron_cuit_from_cp():
     cuit_set = set()
 
     for row in cp_rows:
-        for field in ["CUIT_DESTINO", "CUIT_DESTINATARIO"]:
+        for field in [
+            "CUIT_DESTINO",
+            "CUIT_DESTINATARIO",
+            "CUIT_TRANSPORTISTA",
+            "CUIT_TRANSPORTE",
+            "CUIT_CHOFER",
+        ]:
             cuit = normalize_key(row.get(field, ""))
 
             if cuit and cuit.isdigit() and len(cuit) == 11:
                 cuit_set.add(cuit)
 
-    cuit_list = sorted(cuit_set)
-    print(f"CUIT únicos detectados en CP: {len(cuit_list)}")
+        cuit_list = sorted(cuit_set)
+        print(f"CUIT únicos detectados en CP: {len(cuit_list)}")
 
     try:
         existing_rows = sheets_client.read_sheet_as_dicts("padron_cuit")

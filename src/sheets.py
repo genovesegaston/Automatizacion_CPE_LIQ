@@ -151,6 +151,12 @@ SHEET_HEADERS = {
         "RAZON_SOCIAL_DESTINO",
         "CUIT_DESTINATARIO",
         "RAZON_SOCIAL_DESTINATARIO",
+        "CUIT_TRANSPORTE",
+        "NOMBRE_TRANSPORTE",
+        "CUIT_CHOFER",
+        "NOMBRE_CHOFER",
+        "PATENTE_CHASIS",
+        "PATENTE_ACOPLADO",
     ],
     "padron_cuit": [
         "CUIT",

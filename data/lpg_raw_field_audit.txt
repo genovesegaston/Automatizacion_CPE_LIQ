@@ -1,0 +1,420 @@
+====================================================================================================
+FILA LPG: 1 | COE: 330131351678
+----------------------------------------------------------------------------------------------------
+CAMPOS RELEVANTES DETECTADOS:
+
+autorizacion.coe = 330131351678
+autorizacion.coeAjustado = None
+autorizacion.deducciones = None
+autorizacion.fechaLiquidacion = 2026-05-20
+autorizacion.importeIva = 2847827.81
+autorizacion.operacionConIva = 29969997.41
+autorizacion.percepciones = None
+autorizacion.precioOperacion = 111.12
+autorizacion.retenciones.retencionReturn[0].importeRetencion = 1898551.87
+autorizacion.retenciones.retencionReturn[0].retencion.alicuota = 7
+autorizacion.retenciones.retencionReturn[0].retencion.baseCalculo = 27122169.6
+autorizacion.retenciones.retencionReturn[0].retencion.codigoConcepto = RI
+autorizacion.retenciones.retencionReturn[0].retencion.detalleAclaratorio = None
+autorizacion.retenciones.retencionReturn[0].retencion.fechaCertificadoRetencion = None
+autorizacion.retenciones.retencionReturn[0].retencion.importeCertificadoRetencion = None
+autorizacion.retenciones.retencionReturn[0].retencion.nroCertificadoRetencion = None
+autorizacion.retenciones.retencionReturn[1].importeRetencion = 542443.39
+autorizacion.retenciones.retencionReturn[1].retencion.alicuota = 2
+autorizacion.retenciones.retencionReturn[1].retencion.baseCalculo = 27122169.6
+autorizacion.retenciones.retencionReturn[1].retencion.codigoConcepto = RG
+autorizacion.retenciones.retencionReturn[1].retencion.detalleAclaratorio = None
+autorizacion.retenciones.retencionReturn[1].retencion.fechaCertificadoRetencion = None
+autorizacion.retenciones.retencionReturn[1].retencion.importeCertificadoRetencion = None
+autorizacion.retenciones.retencionReturn[1].retencion.nroCertificadoRetencion = None
+autorizacion.subTotal = 27122169.6
+autorizacion.totalDeduccion = 0
+autorizacion.totalIvaRg4310_18 = 949275.94
+autorizacion.totalNetoAPagar = 27529002.15
+autorizacion.totalOtrasRetenciones = 0
+autorizacion.totalPagoSegunCondicion = 26579726.21
+autorizacion.totalPercepcion = 0
+autorizacion.totalPesoNeto = 244080
+autorizacion.totalRetencion = 2440995.26
+autorizacion.totalRetencionAfip = 2440995.26
+liquidacion.alicIvaOperacion = 10.5
+liquidacion.codGrano = 19
+liquidacion.cuitComprador = 30711575185
+liquidacion.cuitCorredor = None
+liquidacion.cuitVendedor = 30708762233
+liquidacion.fechaPrecioOperacion = 2026-05-19
+liquidacion.nroActComprador = 35
+liquidacion.nroIngBrutoComprador = 30711575185
+liquidacion.nroIngBrutoVendedor = 30708762233
+liquidacion.pesoNetoSinCertificado = 244080
+liquidacion.precioFleteTn = 0
+liquidacion.precioRefTn = 111120
+
+PRIMER NIVEL DEL JSON:
+
+- autorizacion
+- errores
+- erroresFormato
+- eventos
+- liquidacion
+- pdf
+
+====================================================================================================
+FILA LPG: 2 | COE: 330131559353
+----------------------------------------------------------------------------------------------------
+CAMPOS RELEVANTES DETECTADOS:
+
+autorizacion.coe = 330131559353
+autorizacion.coeAjustado = None
+autorizacion.deducciones.deduccionReturn[0].deduccion.alicuotaIva = 0
+autorizacion.deducciones.deduccionReturn[0].deduccion.baseCalculo = 15789.8
+autorizacion.deducciones.deduccionReturn[0].deduccion.codigoConcepto = OD
+autorizacion.deducciones.deduccionReturn[0].deduccion.comisionGastosAdm = None
+autorizacion.deducciones.deduccionReturn[0].deduccion.detalleAclaratorio = SELLADO SALTA
+autorizacion.deducciones.deduccionReturn[0].deduccion.diasAlmacenaje = None
+autorizacion.deducciones.deduccionReturn[0].deduccion.precioPKGdiario = None
+autorizacion.deducciones.deduccionReturn[0].importeDeduccion = 15789.80
+autorizacion.deducciones.deduccionReturn[0].importeIva = 0.00
+autorizacion.deducciones.deduccionReturn[1].deduccion.alicuotaIva = 0
+autorizacion.deducciones.deduccionReturn[1].deduccion.baseCalculo = 2631.63
+autorizacion.deducciones.deduccionReturn[1].deduccion.codigoConcepto = OD
+autorizacion.deducciones.deduccionReturn[1].deduccion.comisionGastosAdm = None
+autorizacion.deducciones.deduccionReturn[1].deduccion.detalleAclaratorio = DERECHO REGISTRO SELLADO SALTA
+autorizacion.deducciones.deduccionReturn[1].deduccion.diasAlmacenaje = None
+autorizacion.deducciones.deduccionReturn[1].deduccion.precioPKGdiario = None
+autorizacion.deducciones.deduccionReturn[1].importeDeduccion = 2631.63
+autorizacion.deducciones.deduccionReturn[1].importeIva = 0.00
+autorizacion.deducciones.deduccionReturn[2].deduccion.alicuotaIva = 0
+autorizacion.deducciones.deduccionReturn[2].deduccion.baseCalculo = 0.5
+autorizacion.deducciones.deduccionReturn[2].deduccion.codigoConcepto = OD
+autorizacion.deducciones.deduccionReturn[2].deduccion.comisionGastosAdm = None
+autorizacion.deducciones.deduccionReturn[2].deduccion.detalleAclaratorio = GASTO ADM. COPIA SELLADO SALTA
+autorizacion.deducciones.deduccionReturn[2].deduccion.diasAlmacenaje = None
+autorizacion.deducciones.deduccionReturn[2].deduccion.precioPKGdiario = None
+autorizacion.deducciones.deduccionReturn[2].importeDeduccion = 0.50
+autorizacion.deducciones.deduccionReturn[2].importeIva = 0.00
+autorizacion.fechaLiquidacion = 2026-06-04
+autorizacion.importeIva = 500129.45
+autorizacion.operacionConIva = 5263267.09
+autorizacion.percepciones = None
+autorizacion.precioOperacion = 368.151
+autorizacion.retenciones.retencionReturn[0].importeRetencion = 95262.75
+autorizacion.retenciones.retencionReturn[0].retencion.alicuota = 2
+autorizacion.retenciones.retencionReturn[0].retencion.baseCalculo = 4763137.5
+autorizacion.retenciones.retencionReturn[0].retencion.codigoConcepto = RG
+autorizacion.retenciones.retencionReturn[0].retencion.detalleAclaratorio = RETENCION GANANCIAS
+autorizacion.retenciones.retencionReturn[0].retencion.fechaCertificadoRetencion = None
+autorizacion.retenciones.retencionReturn[0].retencion.importeCertificadoRetencion = None
+autorizacion.retenciones.retencionReturn[0].retencion.nroCertificadoRetencion = None
+autorizacion.retenciones.retencionReturn[1].importeRetencion = 333419.63
+autorizacion.retenciones.retencionReturn[1].retencion.alicuota = 7
+autorizacion.retenciones.retencionReturn[1].retencion.baseCalculo = 4763137.63
+autorizacion.retenciones.retencionReturn[1].retencion.codigoConcepto = RI
+autorizacion.retenciones.retencionReturn[1].retencion.detalleAclaratorio = RETENCION I.V.A.
+autorizacion.retenciones.retencionReturn[1].retencion.fechaCertificadoRetencion = None
+autorizacion.retenciones.retencionReturn[1].retencion.importeCertificadoRetencion = None
+autorizacion.retenciones.retencionReturn[1].retencion.nroCertificadoRetencion = None
+autorizacion.subTotal = 4763137.64
+autorizacion.totalDeduccion = 18421.93
+autorizacion.totalIvaRg4310_18 = 166709.82
+autorizacion.totalNetoAPagar = 4816162.78
+autorizacion.totalOtrasRetenciones = 0
+autorizacion.totalPagoSegunCondicion = 4649452.96
+autorizacion.totalPercepcion = 0
+autorizacion.totalPesoNeto = 12938
+autorizacion.totalRetencion = 428682.38
+autorizacion.totalRetencionAfip = 428682.38
+liquidacion.alicIvaOperacion = 10.5
+liquidacion.certificados.certificado[0].fechaCierre = 2026-06-04
+liquidacion.certificados.certificado[0].pesoNeto = 12938
+liquidacion.certificados.certificado[0].pesoNetoTotalCertificado = None
+liquidacion.codGrano = 23
+liquidacion.cuitComprador = 30502874353
+liquidacion.cuitCorredor = None
+liquidacion.cuitVendedor = 30708762233
+liquidacion.fechaPrecioOperacion = 2026-06-04
+liquidacion.nroActComprador = 40
+liquidacion.nroIngBrutoComprador = 30502874353
+liquidacion.nroIngBrutoVendedor = 30708762233
+liquidacion.pesoNetoSinCertificado = None
+liquidacion.precioFleteTn = 86849
+liquidacion.precioRefTn = 455000
+
+PRIMER NIVEL DEL JSON:
+
+- autorizacion
+- errores
+- erroresFormato
+- eventos
+- liquidacion
+- pdf
+
+====================================================================================================
+FILA LPG: 3 | COE: 330131559365
+----------------------------------------------------------------------------------------------------
+CAMPOS RELEVANTES DETECTADOS:
+
+autorizacion.coe = 330131559365
+autorizacion.coeAjustado = None
+autorizacion.deducciones.deduccionReturn[0].deduccion.alicuotaIva = 0
+autorizacion.deducciones.deduccionReturn[0].deduccion.baseCalculo = 11360.03
+autorizacion.deducciones.deduccionReturn[0].deduccion.codigoConcepto = OD
+autorizacion.deducciones.deduccionReturn[0].deduccion.comisionGastosAdm = None
+autorizacion.deducciones.deduccionReturn[0].deduccion.detalleAclaratorio = DERECHO REGISTRO SELLADO SALTA
+autorizacion.deducciones.deduccionReturn[0].deduccion.diasAlmacenaje = None
+autorizacion.deducciones.deduccionReturn[0].deduccion.precioPKGdiario = None
+autorizacion.deducciones.deduccionReturn[0].importeDeduccion = 11360.03
+autorizacion.deducciones.deduccionReturn[0].importeIva = 0.00
+autorizacion.deducciones.deduccionReturn[1].deduccion.alicuotaIva = 0
+autorizacion.deducciones.deduccionReturn[1].deduccion.baseCalculo = 0.5
+autorizacion.deducciones.deduccionReturn[1].deduccion.codigoConcepto = OD
+autorizacion.deducciones.deduccionReturn[1].deduccion.comisionGastosAdm = None
+autorizacion.deducciones.deduccionReturn[1].deduccion.detalleAclaratorio = GASTO ADM. COPIA SELLADO SALTA
+autorizacion.deducciones.deduccionReturn[1].deduccion.diasAlmacenaje = None
+autorizacion.deducciones.deduccionReturn[1].deduccion.precioPKGdiario = None
+autorizacion.deducciones.deduccionReturn[1].importeDeduccion = 0.50
+autorizacion.deducciones.deduccionReturn[1].importeIva = 0.00
+autorizacion.deducciones.deduccionReturn[2].deduccion.alicuotaIva = 0
+autorizacion.deducciones.deduccionReturn[2].deduccion.baseCalculo = 68160.17
+autorizacion.deducciones.deduccionReturn[2].deduccion.codigoConcepto = OD
+autorizacion.deducciones.deduccionReturn[2].deduccion.comisionGastosAdm = None
+autorizacion.deducciones.deduccionReturn[2].deduccion.detalleAclaratorio = SELLADO SALTA
+autorizacion.deducciones.deduccionReturn[2].deduccion.diasAlmacenaje = None
+autorizacion.deducciones.deduccionReturn[2].deduccion.precioPKGdiario = None
+autorizacion.deducciones.deduccionReturn[2].importeDeduccion = 68160.17
+autorizacion.deducciones.deduccionReturn[2].importeIva = 0.00
+autorizacion.fechaLiquidacion = 2026-06-04
+autorizacion.importeIva = 2158919.48
+autorizacion.operacionConIva = 22720057.39
+autorizacion.percepciones = None
+autorizacion.precioOperacion = 367.321
+autorizacion.retenciones.retencionReturn[0].importeRetencion = 411222.76
+autorizacion.retenciones.retencionReturn[0].retencion.alicuota = 2
+autorizacion.retenciones.retencionReturn[0].retencion.baseCalculo = 20561138
+autorizacion.retenciones.retencionReturn[0].retencion.codigoConcepto = RG
+autorizacion.retenciones.retencionReturn[0].retencion.detalleAclaratorio = RETENCION GANANCIAS
+autorizacion.retenciones.retencionReturn[0].retencion.fechaCertificadoRetencion = None
+autorizacion.retenciones.retencionReturn[0].retencion.importeCertificadoRetencion = None
+autorizacion.retenciones.retencionReturn[0].retencion.nroCertificadoRetencion = None
+autorizacion.retenciones.retencionReturn[1].importeRetencion = 1439279.65
+autorizacion.retenciones.retencionReturn[1].retencion.alicuota = 7
+autorizacion.retenciones.retencionReturn[1].retencion.baseCalculo = 20561137.9
+autorizacion.retenciones.retencionReturn[1].retencion.codigoConcepto = RI
+autorizacion.retenciones.retencionReturn[1].retencion.detalleAclaratorio = RETENCION I.V.A.
+autorizacion.retenciones.retencionReturn[1].retencion.fechaCertificadoRetencion = None
+autorizacion.retenciones.retencionReturn[1].retencion.importeCertificadoRetencion = None
+autorizacion.retenciones.retencionReturn[1].retencion.nroCertificadoRetencion = None
+autorizacion.subTotal = 20561137.91
+autorizacion.totalDeduccion = 79520.7
+autorizacion.totalIvaRg4310_18 = 719639.83
+autorizacion.totalNetoAPagar = 20790034.28
+autorizacion.totalOtrasRetenciones = 0
+autorizacion.totalPagoSegunCondicion = 20070394.45
+autorizacion.totalPercepcion = 0
+autorizacion.totalPesoNeto = 55976
+autorizacion.totalRetencion = 1850502.41
+autorizacion.totalRetencionAfip = 1850502.41
+liquidacion.alicIvaOperacion = 10.5
+liquidacion.certificados.certificado[0].fechaCierre = 2026-06-03
+liquidacion.certificados.certificado[0].pesoNeto = 55976
+liquidacion.certificados.certificado[0].pesoNetoTotalCertificado = None
+liquidacion.codGrano = 23
+liquidacion.cuitComprador = 30502874353
+liquidacion.cuitCorredor = None
+liquidacion.cuitVendedor = 30708762233
+liquidacion.fechaPrecioOperacion = 2026-06-04
+liquidacion.nroActComprador = 40
+liquidacion.nroIngBrutoComprador = 30502874353
+liquidacion.nroIngBrutoVendedor = 30708762233
+liquidacion.pesoNetoSinCertificado = None
+liquidacion.precioFleteTn = 87679.4
+liquidacion.precioRefTn = 455000
+
+PRIMER NIVEL DEL JSON:
+
+- autorizacion
+- errores
+- erroresFormato
+- eventos
+- liquidacion
+- pdf
+
+====================================================================================================
+FILA LPG: 4 | COE: 330131542238
+----------------------------------------------------------------------------------------------------
+CAMPOS RELEVANTES DETECTADOS:
+
+autorizacion.coe = 330131542238
+autorizacion.coeAjustado = None
+autorizacion.deducciones.deduccionReturn[0].deduccion.alicuotaIva = 0
+autorizacion.deducciones.deduccionReturn[0].deduccion.baseCalculo = 0.5
+autorizacion.deducciones.deduccionReturn[0].deduccion.codigoConcepto = OD
+autorizacion.deducciones.deduccionReturn[0].deduccion.comisionGastosAdm = None
+autorizacion.deducciones.deduccionReturn[0].deduccion.detalleAclaratorio = GASTO ADM. COPIA SELLADO SALTA
+autorizacion.deducciones.deduccionReturn[0].deduccion.diasAlmacenaje = None
+autorizacion.deducciones.deduccionReturn[0].deduccion.precioPKGdiario = None
+autorizacion.deducciones.deduccionReturn[0].importeDeduccion = 0.50
+autorizacion.deducciones.deduccionReturn[0].importeIva = 0.00
+autorizacion.deducciones.deduccionReturn[1].deduccion.alicuotaIva = 0
+autorizacion.deducciones.deduccionReturn[1].deduccion.baseCalculo = 14702.85
+autorizacion.deducciones.deduccionReturn[1].deduccion.codigoConcepto = OD
+autorizacion.deducciones.deduccionReturn[1].deduccion.comisionGastosAdm = None
+autorizacion.deducciones.deduccionReturn[1].deduccion.detalleAclaratorio = SELLADO SALTA
+autorizacion.deducciones.deduccionReturn[1].deduccion.diasAlmacenaje = None
+autorizacion.deducciones.deduccionReturn[1].deduccion.precioPKGdiario = None
+autorizacion.deducciones.deduccionReturn[1].importeDeduccion = 14702.85
+autorizacion.deducciones.deduccionReturn[1].importeIva = 0.00
+autorizacion.deducciones.deduccionReturn[2].deduccion.alicuotaIva = 0
+autorizacion.deducciones.deduccionReturn[2].deduccion.baseCalculo = 2450.48
+autorizacion.deducciones.deduccionReturn[2].deduccion.codigoConcepto = OD
+autorizacion.deducciones.deduccionReturn[2].deduccion.comisionGastosAdm = None
+autorizacion.deducciones.deduccionReturn[2].deduccion.detalleAclaratorio = DERECHO REGISTRO SELLADO SALTA
+autorizacion.deducciones.deduccionReturn[2].deduccion.diasAlmacenaje = None
+autorizacion.deducciones.deduccionReturn[2].deduccion.precioPKGdiario = None
+autorizacion.deducciones.deduccionReturn[2].importeDeduccion = 2450.48
+autorizacion.deducciones.deduccionReturn[2].importeIva = 0.00
+autorizacion.fechaLiquidacion = 2026-06-03
+autorizacion.importeIva = 465701.17
+autorizacion.operacionConIva = 4900950.42
+autorizacion.percepciones = None
+autorizacion.precioOperacion = 380.97
+autorizacion.retenciones.retencionReturn[0].importeRetencion = 88704.99
+autorizacion.retenciones.retencionReturn[0].retencion.alicuota = 2
+autorizacion.retenciones.retencionReturn[0].retencion.baseCalculo = 4435249.5
+autorizacion.retenciones.retencionReturn[0].retencion.codigoConcepto = RG
+autorizacion.retenciones.retencionReturn[0].retencion.detalleAclaratorio = RETENCION GANANCIAS
+autorizacion.retenciones.retencionReturn[0].retencion.fechaCertificadoRetencion = None
+autorizacion.retenciones.retencionReturn[0].retencion.importeCertificadoRetencion = None
+autorizacion.retenciones.retencionReturn[0].retencion.nroCertificadoRetencion = None
+autorizacion.retenciones.retencionReturn[1].importeRetencion = 310467.45
+autorizacion.retenciones.retencionReturn[1].retencion.alicuota = 7
+autorizacion.retenciones.retencionReturn[1].retencion.baseCalculo = 4435249.24
+autorizacion.retenciones.retencionReturn[1].retencion.codigoConcepto = RI
+autorizacion.retenciones.retencionReturn[1].retencion.detalleAclaratorio = RETENCION I.V.A.
+autorizacion.retenciones.retencionReturn[1].retencion.fechaCertificadoRetencion = None
+autorizacion.retenciones.retencionReturn[1].retencion.importeCertificadoRetencion = None
+autorizacion.retenciones.retencionReturn[1].retencion.nroCertificadoRetencion = None
+autorizacion.subTotal = 4435249.25
+autorizacion.totalDeduccion = 17153.83
+autorizacion.totalIvaRg4310_18 = 155233.72
+autorizacion.totalNetoAPagar = 4484624.15
+autorizacion.totalOtrasRetenciones = 0
+autorizacion.totalPagoSegunCondicion = 4329390.43
+autorizacion.totalPercepcion = 0
+autorizacion.totalPesoNeto = 11642
+autorizacion.totalRetencion = 399172.44
+autorizacion.totalRetencionAfip = 399172.44
+liquidacion.alicIvaOperacion = 10.5
+liquidacion.certificados.certificado[0].fechaCierre = 2026-06-03
+liquidacion.certificados.certificado[0].pesoNeto = 11642
+liquidacion.certificados.certificado[0].pesoNetoTotalCertificado = None
+liquidacion.codGrano = 23
+liquidacion.cuitComprador = 30502874353
+liquidacion.cuitCorredor = None
+liquidacion.cuitVendedor = 30708762233
+liquidacion.fechaPrecioOperacion = 2026-06-03
+liquidacion.nroActComprador = 40
+liquidacion.nroIngBrutoComprador = 30502874353
+liquidacion.nroIngBrutoVendedor = 30708762233
+liquidacion.pesoNetoSinCertificado = None
+liquidacion.precioFleteTn = 84030.3
+liquidacion.precioRefTn = 465000
+
+PRIMER NIVEL DEL JSON:
+
+- autorizacion
+- errores
+- erroresFormato
+- eventos
+- liquidacion
+- pdf
+
+====================================================================================================
+FILA LPG: 5 | COE: 330131542221
+----------------------------------------------------------------------------------------------------
+CAMPOS RELEVANTES DETECTADOS:
+
+autorizacion.coe = 330131542221
+autorizacion.coeAjustado = None
+autorizacion.deducciones.deduccionReturn[0].deduccion.alicuotaIva = 0
+autorizacion.deducciones.deduccionReturn[0].deduccion.baseCalculo = 2430.67
+autorizacion.deducciones.deduccionReturn[0].deduccion.codigoConcepto = OD
+autorizacion.deducciones.deduccionReturn[0].deduccion.comisionGastosAdm = None
+autorizacion.deducciones.deduccionReturn[0].deduccion.detalleAclaratorio = DERECHO REGISTRO SELLADO SALTA
+autorizacion.deducciones.deduccionReturn[0].deduccion.diasAlmacenaje = None
+autorizacion.deducciones.deduccionReturn[0].deduccion.precioPKGdiario = None
+autorizacion.deducciones.deduccionReturn[0].importeDeduccion = 2430.67
+autorizacion.deducciones.deduccionReturn[0].importeIva = 0.00
+autorizacion.deducciones.deduccionReturn[1].deduccion.alicuotaIva = 0
+autorizacion.deducciones.deduccionReturn[1].deduccion.baseCalculo = 0.5
+autorizacion.deducciones.deduccionReturn[1].deduccion.codigoConcepto = OD
+autorizacion.deducciones.deduccionReturn[1].deduccion.comisionGastosAdm = None
+autorizacion.deducciones.deduccionReturn[1].deduccion.detalleAclaratorio = GASTO ADM. COPIA SELLADO SALTA
+autorizacion.deducciones.deduccionReturn[1].deduccion.diasAlmacenaje = None
+autorizacion.deducciones.deduccionReturn[1].deduccion.precioPKGdiario = None
+autorizacion.deducciones.deduccionReturn[1].importeDeduccion = 0.50
+autorizacion.deducciones.deduccionReturn[1].importeIva = 0.00
+autorizacion.deducciones.deduccionReturn[2].deduccion.alicuotaIva = 0
+autorizacion.deducciones.deduccionReturn[2].deduccion.baseCalculo = 14584
+autorizacion.deducciones.deduccionReturn[2].deduccion.codigoConcepto = OD
+autorizacion.deducciones.deduccionReturn[2].deduccion.comisionGastosAdm = None
+autorizacion.deducciones.deduccionReturn[2].deduccion.detalleAclaratorio = SELLADO SALTA
+autorizacion.deducciones.deduccionReturn[2].deduccion.diasAlmacenaje = None
+autorizacion.deducciones.deduccionReturn[2].deduccion.precioPKGdiario = None
+autorizacion.deducciones.deduccionReturn[2].importeDeduccion = 14584.00
+autorizacion.deducciones.deduccionReturn[2].importeIva = 0.00
+autorizacion.fechaLiquidacion = 2026-06-03
+autorizacion.importeIva = 461936.69
+autorizacion.operacionConIva = 4861333.76
+autorizacion.percepciones = None
+autorizacion.precioOperacion = 378.606
+autorizacion.retenciones.retencionReturn[0].importeRetencion = 307957.79
+autorizacion.retenciones.retencionReturn[0].retencion.alicuota = 7
+autorizacion.retenciones.retencionReturn[0].retencion.baseCalculo = 4399397.07
+autorizacion.retenciones.retencionReturn[0].retencion.codigoConcepto = RI
+autorizacion.retenciones.retencionReturn[0].retencion.detalleAclaratorio = RETENCION I.V.A.
+autorizacion.retenciones.retencionReturn[0].retencion.fechaCertificadoRetencion = None
+autorizacion.retenciones.retencionReturn[0].retencion.importeCertificadoRetencion = None
+autorizacion.retenciones.retencionReturn[0].retencion.nroCertificadoRetencion = None
+autorizacion.retenciones.retencionReturn[1].importeRetencion = 87987.95
+autorizacion.retenciones.retencionReturn[1].retencion.alicuota = 2
+autorizacion.retenciones.retencionReturn[1].retencion.baseCalculo = 4399397.5
+autorizacion.retenciones.retencionReturn[1].retencion.codigoConcepto = RG
+autorizacion.retenciones.retencionReturn[1].retencion.detalleAclaratorio = RETENCION GANANCIAS
+autorizacion.retenciones.retencionReturn[1].retencion.fechaCertificadoRetencion = None
+autorizacion.retenciones.retencionReturn[1].retencion.importeCertificadoRetencion = None
+autorizacion.retenciones.retencionReturn[1].retencion.nroCertificadoRetencion = None
+autorizacion.subTotal = 4399397.07
+autorizacion.totalDeduccion = 17015.17
+autorizacion.totalIvaRg4310_18 = 153978.9
+autorizacion.totalNetoAPagar = 4448372.85
+autorizacion.totalOtrasRetenciones = 0
+autorizacion.totalPagoSegunCondicion = 4294393.95
+autorizacion.totalPercepcion = 0
+autorizacion.totalPesoNeto = 11620
+autorizacion.totalRetencion = 395945.74
+autorizacion.totalRetencionAfip = 395945.74
+liquidacion.alicIvaOperacion = 10.5
+liquidacion.certificados.certificado[0].fechaCierre = 2026-06-03
+liquidacion.certificados.certificado[0].pesoNeto = 11620
+liquidacion.certificados.certificado[0].pesoNetoTotalCertificado = None
+liquidacion.codGrano = 23
+liquidacion.cuitComprador = 30502874353
+liquidacion.cuitCorredor = None
+liquidacion.cuitVendedor = 30708762233
+liquidacion.fechaPrecioOperacion = 2026-06-03
+liquidacion.nroActComprador = 40
+liquidacion.nroIngBrutoComprador = 30502874353
+liquidacion.nroIngBrutoVendedor = 30708762233
+liquidacion.pesoNetoSinCertificado = None
+liquidacion.precioFleteTn = 86394.4
+liquidacion.precioRefTn = 465000
+
+PRIMER NIVEL DEL JSON:
+
+- autorizacion
+- errores
+- erroresFormato
+- eventos
+- liquidacion
+- pdf
