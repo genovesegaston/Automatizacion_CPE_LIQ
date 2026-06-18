@@ -145,6 +145,26 @@ def now_sync() -> str:
 
     return datetime.now().isoformat(timespec="seconds")
 
+def deep_find_first(value, keys, default=""):
+    wanted = {str(key).lower() for key in keys}
+
+    if isinstance(value, dict):
+        for key, nested_value in value.items():
+            if str(key).lower() in wanted and nested_value not in (None, ""):
+                return nested_value
+
+        for nested_value in value.values():
+            found = deep_find_first(nested_value, keys, default=None)
+            if found not in (None, ""):
+                return found
+
+    elif isinstance(value, list):
+        for item in value:
+            found = deep_find_first(item, keys, default=None)
+            if found not in (None, ""):
+                return found
+
+    return default
 
 # ============================================================
 # NORMALIZADOR CP
@@ -276,7 +296,10 @@ def normalize_cp(raw_cp: Dict[str, Any]) -> Dict[str, Any]:
         "PATENTE_CHASIS": normalize_string(patente_chasis),
         "PATENTE_ACOPLADO": normalize_string(patente_acoplado),
         "COD_GRANO": normalize_string(datos_carga.get("codGrano")),
-        "COSECHA": normalize_string(datos_carga.get("cosecha")),
+        "COSECHA": normalize_string(
+                datos_carga.get("cosecha")
+                or deep_find_first(raw_cp, ["cosecha"], "")
+            ),
         "COD_PROV_ORIGEN": normalize_string(origen.get("codProvincia")),
         "COD_LOC_ORIGEN": normalize_string(origen.get("codLocalidad")),
         "COD_PROV_DESTINO": normalize_string(destino.get("codProvincia")),

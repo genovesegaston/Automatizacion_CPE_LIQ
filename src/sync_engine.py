@@ -768,6 +768,12 @@ def run_sync_cpe_automotor(
             "CUIT_CHOFER",
             "PATENTE_CHASIS",
             "PATENTE_ACOPLADO",
+            "COD_GRANO",
+            "COSECHA",
+            "COD_PROV_ORIGEN",
+            "COD_LOC_ORIGEN",
+            "COD_PROV_DESTINO",
+            "COD_LOC_DESTINO",
             "PLANTA_DESTINO",
             "FECHA_PARTIDA",
         ],
@@ -2189,6 +2195,67 @@ def run_sync_padron_cuit_from_lpg():
 
     print("Hoja padron_cuit actualizada correctamente desde LPG.")
 
+def run_debug_cpe_sin_cosecha(limit: int = 50):
+    """
+    Lista CPE con COSECHA vacía y verifica si el RAW_JSON contiene la palabra cosecha.
+    """
+
+    import json
+    from src.sheets import GoogleSheetsClient
+
+    print("\nDebug CPE sin COSECHA.")
+
+    sheets_client = GoogleSheetsClient()
+    cp_rows = sheets_client.read_sheet_as_dicts("CP")
+
+    print(f"Registros leídos desde CP: {len(cp_rows)}")
+
+    sin_cosecha = []
+
+    for row in cp_rows:
+        cosecha = str(row.get("COSECHA", "")).strip()
+
+        if not cosecha:
+            sin_cosecha.append(row)
+
+    print(f"Registros sin COSECHA: {len(sin_cosecha)}")
+
+    for index, row in enumerate(sin_cosecha[:limit], start=1):
+        raw_json = str(row.get("RAW_JSON", "")).strip()
+        contiene_cosecha = "cosecha" in raw_json.lower()
+
+        print("-" * 100)
+        print(f"Fila sin COSECHA #{index}")
+        print(f"CTG: {row.get('CTG', '')}")
+        print(f"NRO_ORDEN: {row.get('NRO_ORDEN', '')}")
+        print(f"ESTADO: {row.get('ESTADO', '')}")
+        print(f"COD_GRANO: {row.get('COD_GRANO', '')}")
+        print(f"FECHA_EMISION: {row.get('FECHA_EMISION', '')}")
+        print(f"RAW_JSON contiene 'cosecha': {contiene_cosecha}")
+
+        if contiene_cosecha:
+            try:
+                data = json.loads(raw_json)
+
+                def buscar_cosecha(value, path=""):
+                    if isinstance(value, dict):
+                        for key, nested in value.items():
+                            new_path = f"{path}.{key}" if path else key
+
+                            if str(key).lower() == "cosecha":
+                                print(f"Ruta cosecha encontrada: {new_path} = {nested}")
+
+                            buscar_cosecha(nested, new_path)
+
+                    elif isinstance(value, list):
+                        for i, item in enumerate(value):
+                            buscar_cosecha(item, f"{path}[{i}]")
+
+                buscar_cosecha(data)
+
+            except Exception as exc:
+                print(f"No se pudo parsear RAW_JSON: {exc}")
+
 def main():
     """
     CLI de prueba para motor de sincronizacion.
@@ -2410,6 +2477,12 @@ def main():
         help="Sincroniza padron_cuit con CUIT detectados en LPG.",
     )
     
+    parser.add_argument(
+        "--debug-cpe-sin-cosecha",
+        action="store_true",
+        help="Lista CPE sin COSECHA y verifica si RAW_JSON contiene cosecha.",
+    )
+    
     args = parser.parse_args()
 
     if args.sync_padron_cuit_from_lpg:
@@ -2545,6 +2618,10 @@ def main():
     
     if args.update_lpg_lector:
         run_update_lpg_lector()
+        return
+    
+    if args.debug_cpe_sin_cosecha:
+        run_debug_cpe_sin_cosecha()
         return
             
     parser.print_help()
