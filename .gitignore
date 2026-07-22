@@ -1,0 +1,54 @@
+# Entorno Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+
+# Variables y secretos
+.env
+.env.*
+!.env.example
+secrets/
+credentials/
+*.pem
+*.key
+*.crt
+*.csr
+*.p12
+*.pfx
+
+# Credenciales Google / AFIP
+*service_account*.json
+*credentials*.json
+*credenciales*.json
+*token*.json
+
+# Perfiles de la app (contienen CUIT, rutas de credenciales, ID de hoja real)
+profiles/*.json
+!profiles/example.profile.json
+
+# Cache / logs / datos runtime / temporales
+cache/
+logs/
+data/
+*.log
+*.tmp
+*.do
+
+# Playwright / navegador persistente
+**/playwright_arca_profile/
+**/browser_profile/
+
+# Tests
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE / sistema
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

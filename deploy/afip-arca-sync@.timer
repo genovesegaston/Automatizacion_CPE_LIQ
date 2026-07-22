@@ -1,0 +1,16 @@
+[Unit]
+Description=Dispara afip-arca-sync@%i.service periodicamente
+
+[Timer]
+# Corre cada hora en punto entre las 08 y las 18 hs (la propia app ademas
+# valida la ventana operativa configurada en el perfil antes de sincronizar).
+OnCalendar=8..18:00:00
+# Evita disparos perdidos si el servidor estuvo apagado a la hora programada.
+Persistent=true
+# No ejecutar hasta 3 minutos despues de que el sistema/timer arranque, para
+# darle tiempo a la red y a Playwright a estabilizarse tras un reinicio.
+OnBootSec=3min
+Unit=afip-arca-sync@%i.service
+
+[Install]
+WantedBy=timers.target

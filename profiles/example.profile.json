@@ -1,0 +1,43 @@
+{
+  "name": "Empresa de ejemplo S.R.L.",
+  "slug": "empresa-de-ejemplo",
+  "afip_environment": "prod",
+  "afip_cuit": "20123456789",
+  "afip_cert_path": "C:/ruta/a/credentials/afip_cert.crt",
+  "afip_key_path": "C:/ruta/a/credentials/afip_private.key",
+  "afip_key_passphrase": "",
+  "google_service_account_path": "C:/ruta/a/credentials/google_service_account.json",
+  "google_sheet_id": "id-o-link-de-tu-hoja-de-google",
+  "sheet_names": {
+    "cp": "CP",
+    "lpg": "LPG",
+    "lsg": "LSG",
+    "log": "LOG",
+    "control": "CONTROL",
+    "config": "CONFIG",
+    "cpe_lector": "cpe_lector",
+    "lpg_lector": "LPG_LECTOR",
+    "padron_cuit": "padron_cuit",
+    "dic_granos": "dic_granos",
+    "dic_localidades": "dic_localidades"
+  },
+  "sync_params": {
+    "tipo_cpe": 74,
+    "sucursal": 0,
+    "margen_reproceso": 20,
+    "max_rango_auto": 1000,
+    "dias_atras_lpg": 10,
+    "estados_activos": ["AC", "CF", "CO", "RE", "PA", "PO"]
+  },
+  "operating_hours": {"start_hour": 8, "end_hour": 18},
+  "arca_razon_social_candidates": [
+    "EMPRESA DE EJEMPLO S.R.L.",
+    "EMPRESA DE EJEMPLO SRL",
+    "EMPRESA DE EJEMPLO"
+  ],
+  "arca_usuario_cuit": "",
+  "google_chat_webhook_url": "",
+  "alert_emails": [],
+  "request_timeout_seconds": 60,
+  "browser_profile_dir_override": ""
+}

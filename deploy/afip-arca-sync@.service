@@ -1,0 +1,12 @@
+[Unit]
+Description=AFIP/ARCA Sync - corrida completa (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=afip-arca-sync
+WorkingDirectory=/opt/afip-arca-sync
+Environment=AFIP_ARCA_SYNC_HOME=/opt/afip-arca-sync/data
+Environment=PYTHONUTF8=1
+ExecStart=/opt/afip-arca-sync/.venv/bin/python -m afip_arca_sync.cli run-all --profile %i --headless
