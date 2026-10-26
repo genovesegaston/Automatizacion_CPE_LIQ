@@ -21,7 +21,7 @@ AFIP_WSCPE_WSDL = {
 
 AFIP_WSLPG_WSDL = {
     "prod": "https://serviciosjava.afip.gob.ar/wslpg/LpgService?wsdl",
-    "homo": "https://fwshomo.afip.gob.ar/wslpg/LpgService?wsdl",
+    "homo": "https://fwshomo.afip.gov.ar/wslpg/LpgService?wsdl",
 }
 
 AFIP_PADRON_A13_WSDL = {
@@ -50,7 +50,33 @@ DEFAULT_SHEET_NAMES = {
     "padron_cuit": "padron_cuit",
     "dic_granos": "dic_granos",
     "dic_localidades": "dic_localidades",
+    "cert": "CERT",
+    "cert_ctg": "CERT_CTG",
+    "cert_lector": "CERT_LECTOR",
+    "trazabilidad": "TRAZABILIDAD",
+    "dic_codigos": "dic_codigos",
+    "dic_plantas": "dic_plantas",
 }
+
+# Hoja de Google destino: "prod" usa `google_sheet_id`, "test" usa
+# `google_sheet_id_test`. Permite probar cambios contra una copia antes de
+# migrar los datos a la hoja de produccion (ver sheets/migration.py).
+SHEET_TARGETS = ("prod", "test")
+
+# Roles que se copian de PROD a TEST para preparar una hoja de prueba con los
+# datos base que necesitan los pasos de certificados y TRAZABILIDAD.
+ROLES_BASE_PARA_TEST = [
+    "cp", "lpg", "lsg", "cpe_lector", "lpg_lector",
+    "padron_cuit", "dic_granos", "dic_localidades",
+]
+
+# Roles que genera el modulo de certificados y que se migran de TEST a PROD
+# una vez validados. Incluye padron_cuit porque se completa con los CUIT que
+# aparecen en los certificados.
+ROLES_CERTIFICADOS = [
+    "cert", "cert_ctg", "cert_lector", "trazabilidad",
+    "dic_codigos", "dic_plantas", "padron_cuit",
+]
 
 DEFAULT_SYNC_PARAMS = {
     "tipo_cpe": 74,
@@ -59,6 +85,14 @@ DEFAULT_SYNC_PARAMS = {
     "max_rango_auto": 1000,
     "dias_atras_lpg": 10,
     "estados_activos": list(CPE_ESTADOS_ABIERTOS_DEFAULT),
+    # Certificados (WSLPG cg*). Fecha desde (dd/mm/yyyy o yyyy-mm-dd) para
+    # elegir las campanias a barrer; vacio = fecha de la CP mas antigua en CP.
+    "cert_fecha_desde": "",
+    # Codigos de grano a barrer en la busqueda por saldo. Vacio = todos los
+    # granos que informa WSLPG (tipoGranoConsultar).
+    "cert_granos": [],
+    # Tope de consultas cgConsultarXCoe por corrida automatica.
+    "cert_max_consultas": 2000,
 }
 
 DEFAULT_OPERATING_HOURS = {"start_hour": 8, "end_hour": 18}

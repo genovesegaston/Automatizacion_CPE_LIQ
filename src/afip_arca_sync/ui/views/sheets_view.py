@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtWidgets import (
+    QComboBox,
     QFormLayout,
     QHBoxLayout,
     QHeaderView,
@@ -30,7 +31,15 @@ ROLE_LABELS = {
     "padron_cuit": "Cache de razones sociales (padron_cuit)",
     "dic_granos": "Diccionario de granos",
     "dic_localidades": "Diccionario de localidades",
+    "cert": "Certificados de granos (CERT)",
+    "cert_ctg": "Cartas de porte de cada certificado (CERT_CTG)",
+    "cert_lector": "Vista operativa certificados (CERT_LECTOR)",
+    "trazabilidad": "Trazabilidad CP -> certificado -> liquidacion",
+    "dic_codigos": "Diccionario de codigos (tipos, estados, grados)",
+    "dic_plantas": "Diccionario de plantas de acopio",
 }
+
+TARGET_LABELS = [("prod", "Produccion"), ("test", "Test (hoja de prueba)")]
 
 
 class SheetsView(QWidget):
@@ -40,8 +49,17 @@ class SheetsView(QWidget):
         self.sheet_id_edit = QLineEdit()
         self.sheet_id_edit.setPlaceholderText("ID de la hoja o pega el link completo de Google Sheets")
 
+        self.sheet_id_test_edit = QLineEdit()
+        self.sheet_id_test_edit.setPlaceholderText("Opcional: copia de la hoja para probar antes de migrar a produccion")
+
+        self.sheet_target_combo = QComboBox()
+        for value, label in TARGET_LABELS:
+            self.sheet_target_combo.addItem(label, value)
+
         form = QFormLayout()
         form.addRow("Hoja de Google (ID o link):", self.sheet_id_edit)
+        form.addRow("Hoja de Google de TEST (ID o link):", self.sheet_id_test_edit)
+        form.addRow("Hoja destino activa:", self.sheet_target_combo)
 
         self.table = QTableWidget(len(DEFAULT_SHEET_NAMES), 2)
         self.table.setHorizontalHeaderLabels(["Contenido", "Nombre real del tab en tu hoja"])
@@ -73,12 +91,17 @@ class SheetsView(QWidget):
 
     def load_profile(self, profile: Profile) -> None:
         self.sheet_id_edit.setText(profile.google_sheet_id)
+        self.sheet_id_test_edit.setText(profile.google_sheet_id_test)
+        index = self.sheet_target_combo.findData(profile.sheet_target)
+        self.sheet_target_combo.setCurrentIndex(index if index >= 0 else 0)
         for row, role in enumerate(self._roles):
             name = profile.sheet_names.get(role, DEFAULT_SHEET_NAMES[role])
             self.table.item(row, 1).setText(name)
 
     def apply_to_profile(self, profile: Profile) -> None:
         profile.google_sheet_id = extract_sheet_id_from_url(self.sheet_id_edit.text().strip())
+        profile.google_sheet_id_test = extract_sheet_id_from_url(self.sheet_id_test_edit.text().strip())
+        profile.sheet_target = self.sheet_target_combo.currentData() or "prod"
         for row, role in enumerate(self._roles):
             profile.sheet_names[role] = self.table.item(row, 1).text().strip() or DEFAULT_SHEET_NAMES[role]
 

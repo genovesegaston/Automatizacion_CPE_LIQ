@@ -1,9 +1,11 @@
 # AFIP/ARCA Sync
 
-Sincroniza automáticamente **Cartas de Porte Electrónica (WSCPE)** y
-**Liquidaciones Primarias/Secundarias de Granos (WSLPG)** de AFIP/ARCA hacia
-una hoja de **Google Sheets**, con soporte para múltiples empresas (perfiles)
-en la misma instalación.
+Sincroniza automáticamente **Cartas de Porte Electrónica (WSCPE)**,
+**Liquidaciones Primarias/Secundarias de Granos (WSLPG)** y **Certificados de
+granos (depósito, retiro, transferencia y preexistente, WSLPG `cg*`)** de
+AFIP/ARCA hacia una hoja de **Google Sheets**, y arma una vista de
+**trazabilidad** desde la carta de porte hasta la liquidación. Soporta
+múltiples empresas (perfiles) en la misma instalación.
 
 Incluye:
 - Motor de sincronización sin duplicados (inserta lo nuevo, actualiza lo que
@@ -103,11 +105,82 @@ afip-arca-sync check-credentials --profile mi-empresa
 afip-arca-sync run-all --profile mi-empresa --headless
 afip-arca-sync sync-cpe-auto --profile mi-empresa
 afip-arca-sync sync-lpg-web-auto --profile mi-empresa --headless
+afip-arca-sync sync-cert-auto --profile mi-empresa
+afip-arca-sync update-trazabilidad --profile mi-empresa
 ```
+
+Todos los comandos con `--profile` aceptan `--sheet-target test` para
+escribir en la hoja de prueba (ver más abajo).
 
 Ver `afip-arca-sync --help` y `afip-arca-sync <comando> --help` para el resto
 de los subcomandos (sincronización puntual por COE/CTG, diccionarios de
 granos/localidades, padrón de CUIT, etc.).
+
+## Certificados de granos y trazabilidad
+
+Los certificados se consultan en el mismo Web Service que las liquidaciones
+(WSLPG), con los mismos certificado AFIP y CUIT del perfil. Solo se usan
+métodos de consulta (`cgConsultarXCoe`, `cgBuscarCertConSaldoDisponible` y
+tablas de parámetros); nunca `cgAutorizar` ni las anulaciones.
+
+WSLPG no tiene un método que liste todos los certificados de un depositante,
+así que `sync-cert-auto` los descubre combinando:
+
+1. **LPG**: los certificados electrónicos (tipo 332) que cada liquidación
+   guardada en la hoja `LPG` declara haber liquidado.
+2. **SALDO**: `cgBuscarCertConSaldoDisponible` para **todos** los granos de
+   WSLPG × las campañas desde la Carta de Porte más antigua (con una campaña
+   de margen). Trae los certificados con saldo aunque no tengan CTG ni
+   figuren en ninguna liquidación (preexistentes, transferencias recibidas).
+3. **ENCADENADO**: el depósito de origen de cada retiro o transferencia.
+4. **EXISTENTE**: los certificados ya guardados que siguen activos con saldo,
+   para actualizar su saldo.
+
+Limitación: un certificado que ya no tiene saldo, nunca se liquidó y no se
+capturó antes no se puede descubrir por WS. Corriendo el paso en forma
+periódica, cada certificado se captura mientras tiene saldo y queda guardado.
+Para casos puntuales: `sync-cert-coe --coe <COE>`.
+
+Hojas que genera:
+
+| Hoja | Contenido |
+|---|---|
+| `CERT` | Técnica: un certificado por fila (clave COE), con `RAW_JSON`. |
+| `CERT_CTG` | Técnica: una fila por carta de porte incluida en cada certificado. |
+| `CERT_LECTOR` | Vista operativa: sin CUIT, códigos traducidos, kilos certificados / liquidados / disponibles. |
+| `TRAZABILIDAD` | Una fila por Carta de Porte: certificado, liquidaciones, retiros/transferencias, saldo y estado. Incluye certificados sin CP y liquidaciones sin certificado. |
+| `dic_codigos` | Tablas de códigos (tipo y estado de certificado, grados, campañas, estados de CPE...). Las filas con `FUENTE = USUARIO` se respetan al resincronizar. |
+| `dic_plantas` | Plantas de acopio (número → titular y localidad), armada desde los certificados. |
+
+Cada corrida deja traza en `LOG` (`SYNC_CERT_AUTO`: inicio, resumen de
+consultas, COE con error y resultado por hoja).
+
+Antes de la primera corrida en producción conviene ejecutar el diagnóstico
+`inspect-cert-raw`: consulta algunos certificados reales y deja en el
+directorio de datos del perfil el archivo `cert_raw_field_audit.txt`.
+
+Orden sugerido: `sync-dic-codigos` → `sync-cert-auto` →
+`sync-padron-from-cert` → `update-cert-lector` → `update-trazabilidad`
+(`run-all` ya los incluye al final de la secuencia).
+
+## Hoja de prueba (TEST) y migración a producción
+
+Cada perfil puede tener una segunda hoja de Google (`google_sheet_id_test`,
+pestaña **Google Sheets** de la UI) para probar sin tocar la de producción.
+La hoja destino se elige con `--sheet-target test|prod`, con la variable de
+entorno `AFIP_ARCA_SYNC_SHEET_TARGET` o con "Hoja destino activa" en la UI.
+
+1. Crear una hoja vacía y compartirla con el Service Account (editor).
+2. `afip-arca-sync setup-sheet --profile mi-empresa --sheet-target test`
+3. `afip-arca-sync copy-sheets --profile mi-empresa --from prod --to test`
+   (copia CP, LPG, LSG, lectores, padrón y diccionarios).
+4. Correr los pasos de certificados con `--sheet-target test` y revisar.
+5. `afip-arca-sync copy-sheets --profile mi-empresa --from test --to prod --confirm`
+   (migra CERT, CERT_CTG, CERT_LECTOR, TRAZABILIDAD, dic_codigos,
+   dic_plantas y padron_cuit). Sin `--confirm` no se escribe en producción.
+
+`--roles cert,cert_lector` limita la copia a los tabs indicados. La copia
+reemplaza el contenido de cada tab destino sin borrar la pestaña.
 
 ## Ejecución programada
 
@@ -129,7 +202,8 @@ src/afip_arca_sync/
 ├── afip/                   # WSAA (autenticación), WSCPE/WSLPG, padrón A13
 ├── cpe/                    # normalización y vista operativa de Cartas de Porte
 ├── lpg/                    # normalización, vista operativa y scraping LPG
-├── sheets/                 # cliente de Google Sheets y motor de sincronización
+├── cert/                   # certificados de granos: descubrimiento, CERT_LECTOR, TRAZABILIDAD
+├── sheets/                 # cliente de Google Sheets, motor de sincronización y copia TEST/PROD
 └── orchestration/          # pasos de sync, orquestador, notificaciones, logging
 ui/                          # interfaz gráfica PySide6
 scripts/                     # wrappers para Task Scheduler / cron

@@ -10,6 +10,11 @@ from __future__ import annotations
 
 from typing import Dict, List
 
+from afip_arca_sync.cert.diccionarios import DIC_CODIGOS_COLUMNS, DIC_PLANTAS_COLUMNS
+from afip_arca_sync.cert.lector import CERT_LECTOR_COLUMNS
+from afip_arca_sync.cert.normalizers import CERT_COLUMNS, CERT_CTG_COLUMNS
+from afip_arca_sync.cert.trazabilidad import TRAZABILIDAD_COLUMNS
+
 SHEET_HEADERS: Dict[str, List[str]] = {
     "cp": [
         "CTG", "FECHA_EMISION", "ESTADO", "PESO_BRUTO", "PESO_TARA", "PESO_NETO",
@@ -53,6 +58,12 @@ SHEET_HEADERS: Dict[str, List[str]] = {
         "DEDUCCIONES", "RETENCION_GANANCIAS", "RETENCION_IVA", "TOTAL_RETENCIONES",
         "TOTAL_PERCEPCIONES", "TOTAL_OPERACION", "NETO_A_COBRAR", "PAGO_CBU", "PAGO_CC",
     ],
+    "cert": list(CERT_COLUMNS),
+    "cert_ctg": list(CERT_CTG_COLUMNS),
+    "cert_lector": list(CERT_LECTOR_COLUMNS),
+    "trazabilidad": list(TRAZABILIDAD_COLUMNS),
+    "dic_codigos": list(DIC_CODIGOS_COLUMNS),
+    "dic_plantas": list(DIC_PLANTAS_COLUMNS),
 }
 
 CONTROL_INITIAL_ROWS = [

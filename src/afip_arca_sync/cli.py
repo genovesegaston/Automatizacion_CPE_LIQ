@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
 from typing import Optional
 
@@ -20,7 +21,12 @@ from afip_arca_sync.orchestration.logging_setup import setup_logging
 logger = logging.getLogger(__name__)
 
 
-def _load_profile(slug: str) -> Profile:
+# Permite elegir la hoja destino desde el programador de tareas sin tocar el
+# perfil (ej. AFIP_ARCA_SYNC_SHEET_TARGET=test). `--sheet-target` tiene prioridad.
+SHEET_TARGET_ENV = "AFIP_ARCA_SYNC_SHEET_TARGET"
+
+
+def _load_profile(slug: str, sheet_target: Optional[str] = None) -> Profile:
     store = ProfileStore()
     try:
         profile = store.load(slug)
@@ -29,7 +35,15 @@ def _load_profile(slug: str) -> Profile:
         print(f"No existe el perfil '{slug}'. Perfiles disponibles: {available}", file=sys.stderr)
         raise SystemExit(2)
 
+    target = sheet_target or os.getenv(SHEET_TARGET_ENV, "").strip().lower()
+    if target:
+        profile.sheet_target = target
+
     setup_logging(profile.logs_dir, log_level="INFO")
+
+    if profile.sheet_target != "prod":
+        logger.info("Hoja de Google destino: %s", profile.sheet_target.upper())
+
     return profile
 
 
@@ -57,7 +71,7 @@ def cmd_profile_list(args: argparse.Namespace) -> None:
 
 
 def cmd_check_credentials(args: argparse.Namespace) -> None:
-    profile = _load_profile(args.profile)
+    profile = _load_profile(args.profile, args.sheet_target)
     errors = profile.validation_errors()
 
     if errors:
@@ -75,7 +89,7 @@ def cmd_check_credentials(args: argparse.Namespace) -> None:
 
 
 def cmd_setup_sheet(args: argparse.Namespace) -> None:
-    profile = _load_profile(args.profile)
+    profile = _load_profile(args.profile, args.sheet_target)
     from afip_arca_sync.sheets.client import build_sheets_client
 
     sheets = build_sheets_client(profile)
@@ -84,7 +98,7 @@ def cmd_setup_sheet(args: argparse.Namespace) -> None:
 
 
 def cmd_sync_cpe_auto(args: argparse.Namespace) -> None:
-    profile = _load_profile(args.profile)
+    profile = _load_profile(args.profile, args.sheet_target)
     from afip_arca_sync.orchestration import cpe_steps
 
     sync_params = profile.sync_params
@@ -100,7 +114,7 @@ def cmd_sync_cpe_auto(args: argparse.Namespace) -> None:
 
 
 def cmd_sync_cpe_automotor(args: argparse.Namespace) -> None:
-    profile = _load_profile(args.profile)
+    profile = _load_profile(args.profile, args.sheet_target)
     from afip_arca_sync.orchestration import cpe_steps
 
     result = cpe_steps.run_sync_cpe_automotor(
@@ -110,7 +124,7 @@ def cmd_sync_cpe_automotor(args: argparse.Namespace) -> None:
 
 
 def cmd_sync_cpe_rango(args: argparse.Namespace) -> None:
-    profile = _load_profile(args.profile)
+    profile = _load_profile(args.profile, args.sheet_target)
     from afip_arca_sync.orchestration import cpe_steps
 
     result = cpe_steps.run_sync_cpe_rango(
@@ -121,7 +135,7 @@ def cmd_sync_cpe_rango(args: argparse.Namespace) -> None:
 
 
 def cmd_update_cpe_lector(args: argparse.Namespace) -> None:
-    profile = _load_profile(args.profile)
+    profile = _load_profile(args.profile, args.sheet_target)
     from afip_arca_sync.orchestration import cpe_steps
 
     cpe_steps.run_update_cpe_lector(profile)
@@ -129,7 +143,7 @@ def cmd_update_cpe_lector(args: argparse.Namespace) -> None:
 
 
 def cmd_sync_dic_granos(args: argparse.Namespace) -> None:
-    profile = _load_profile(args.profile)
+    profile = _load_profile(args.profile, args.sheet_target)
     from afip_arca_sync.orchestration import cpe_steps
 
     cpe_steps.run_sync_dic_granos(profile)
@@ -137,7 +151,7 @@ def cmd_sync_dic_granos(args: argparse.Namespace) -> None:
 
 
 def cmd_sync_dic_localidades(args: argparse.Namespace) -> None:
-    profile = _load_profile(args.profile)
+    profile = _load_profile(args.profile, args.sheet_target)
     from afip_arca_sync.orchestration import cpe_steps
 
     cpe_steps.run_sync_dic_localidades(profile, cod_provincia=args.cod_provincia)
@@ -145,21 +159,21 @@ def cmd_sync_dic_localidades(args: argparse.Namespace) -> None:
 
 
 def cmd_sync_padron_from_cp(args: argparse.Namespace) -> None:
-    profile = _load_profile(args.profile)
+    profile = _load_profile(args.profile, args.sheet_target)
     from afip_arca_sync.orchestration import padron_steps
 
     _print_result(padron_steps.run_sync_padron_cuit_from_cp(profile))
 
 
 def cmd_sync_padron_from_lpg(args: argparse.Namespace) -> None:
-    profile = _load_profile(args.profile)
+    profile = _load_profile(args.profile, args.sheet_target)
     from afip_arca_sync.orchestration import padron_steps
 
     _print_result(padron_steps.run_sync_padron_cuit_from_lpg(profile))
 
 
 def cmd_consultar_padron(args: argparse.Namespace) -> None:
-    profile = _load_profile(args.profile)
+    profile = _load_profile(args.profile, args.sheet_target)
     from afip_arca_sync.orchestration import padron_steps
 
     result = padron_steps.run_consultar_padron_cuit(profile, cuit=args.cuit)
@@ -167,28 +181,28 @@ def cmd_consultar_padron(args: argparse.Namespace) -> None:
 
 
 def cmd_sync_lpg_coe(args: argparse.Namespace) -> None:
-    profile = _load_profile(args.profile)
+    profile = _load_profile(args.profile, args.sheet_target)
     from afip_arca_sync.orchestration import lpg_steps
 
     _print_result(lpg_steps.run_sync_lpg_coe(profile, coe=args.coe))
 
 
 def cmd_sync_lsg_coe(args: argparse.Namespace) -> None:
-    profile = _load_profile(args.profile)
+    profile = _load_profile(args.profile, args.sheet_target)
     from afip_arca_sync.orchestration import lpg_steps
 
     _print_result(lpg_steps.run_sync_lsg_coe(profile, coe=args.coe))
 
 
 def cmd_sync_lpg_html(args: argparse.Namespace) -> None:
-    profile = _load_profile(args.profile)
+    profile = _load_profile(args.profile, args.sheet_target)
     from afip_arca_sync.orchestration import lpg_steps
 
     _print_result(lpg_steps.run_sync_lpg_html(profile, html_path=args.html_path))
 
 
 def cmd_sync_lpg_web(args: argparse.Namespace) -> None:
-    profile = _load_profile(args.profile)
+    profile = _load_profile(args.profile, args.sheet_target)
     from afip_arca_sync.orchestration import lpg_steps
 
     result = lpg_steps.run_sync_lpg_web(
@@ -199,7 +213,7 @@ def cmd_sync_lpg_web(args: argparse.Namespace) -> None:
 
 
 def cmd_sync_lpg_web_auto(args: argparse.Namespace) -> None:
-    profile = _load_profile(args.profile)
+    profile = _load_profile(args.profile, args.sheet_target)
     from afip_arca_sync.orchestration import lpg_steps
 
     result = lpg_steps.run_sync_lpg_web_auto(profile, dias_atras=args.dias_atras, headless=args.headless)
@@ -207,15 +221,88 @@ def cmd_sync_lpg_web_auto(args: argparse.Namespace) -> None:
 
 
 def cmd_update_lpg_lector(args: argparse.Namespace) -> None:
-    profile = _load_profile(args.profile)
+    profile = _load_profile(args.profile, args.sheet_target)
     from afip_arca_sync.orchestration import lpg_steps
 
     lpg_steps.run_update_lpg_lector(profile)
     print("LPG_LECTOR actualizado.")
 
 
+def cmd_sync_cert_auto(args: argparse.Namespace) -> None:
+    profile = _load_profile(args.profile, args.sheet_target)
+    from afip_arca_sync.orchestration import cert_steps
+
+    granos = [g.strip() for g in args.granos.split(",") if g.strip()] if args.granos else None
+    result = cert_steps.run_sync_cert_auto(
+        profile, fecha_desde=args.fecha_desde, granos=granos, max_consultas=args.max_consultas,
+    )
+    _print_result(result)
+
+
+def cmd_sync_cert_coe(args: argparse.Namespace) -> None:
+    profile = _load_profile(args.profile, args.sheet_target)
+    from afip_arca_sync.orchestration import cert_steps
+
+    _print_result(cert_steps.run_sync_cert_coe(profile, coes=args.coe))
+
+
+def cmd_sync_dic_codigos(args: argparse.Namespace) -> None:
+    profile = _load_profile(args.profile, args.sheet_target)
+    from afip_arca_sync.orchestration import cert_steps
+
+    cert_steps.run_sync_dic_codigos(profile)
+    print("dic_codigos actualizado.")
+
+
+def cmd_sync_padron_from_cert(args: argparse.Namespace) -> None:
+    profile = _load_profile(args.profile, args.sheet_target)
+    from afip_arca_sync.orchestration import padron_steps
+
+    _print_result(padron_steps.run_sync_padron_cuit_from_cert(profile))
+
+
+def cmd_update_cert_lector(args: argparse.Namespace) -> None:
+    profile = _load_profile(args.profile, args.sheet_target)
+    from afip_arca_sync.orchestration import cert_steps
+
+    cert_steps.run_update_cert_lector(profile)
+    print("CERT_LECTOR actualizado.")
+
+
+def cmd_update_trazabilidad(args: argparse.Namespace) -> None:
+    profile = _load_profile(args.profile, args.sheet_target)
+    from afip_arca_sync.orchestration import cert_steps
+
+    cert_steps.run_update_trazabilidad(profile)
+    print("TRAZABILIDAD actualizada.")
+
+
+def cmd_inspect_cert_raw(args: argparse.Namespace) -> None:
+    profile = _load_profile(args.profile, args.sheet_target)
+    from afip_arca_sync.orchestration import cert_steps
+
+    path = cert_steps.run_inspect_cert_raw(profile, limit=args.limit)
+    print(f"Diagnostico de certificados generado: {path}")
+
+
+def cmd_copy_sheets(args: argparse.Namespace) -> None:
+    profile = _load_profile(args.profile, args.sheet_target)
+    from afip_arca_sync.sheets.migration import MigrationError, copy_roles
+
+    roles = [r.strip() for r in args.roles.split(",") if r.strip()] if args.roles else None
+
+    try:
+        results = copy_roles(profile, source=args.source, dest=args.dest, roles=roles, confirm=args.confirm)
+    except MigrationError as exc:
+        print(f"No se copio nada: {exc}", file=sys.stderr)
+        raise SystemExit(1)
+
+    for result in results:
+        print(f"- {result.dest_sheet}: {result.rows} filas ({args.source} -> {args.dest})")
+
+
 def cmd_run_all(args: argparse.Namespace) -> None:
-    profile = _load_profile(args.profile)
+    profile = _load_profile(args.profile, args.sheet_target)
     from afip_arca_sync.orchestration.runner import run_all
 
     summary = run_all(profile, headless_lpg=args.headless)
@@ -245,6 +332,10 @@ def build_parser() -> argparse.ArgumentParser:
         sub = subparsers.add_parser(name, help=help_text)
         if needs_profile:
             sub.add_argument("--profile", required=True, help="Slug del perfil a usar (ver 'profile-list').")
+            sub.add_argument(
+                "--sheet-target", choices=["prod", "test"], default=None,
+                help="Hoja de Google destino: prod (default del perfil) o test (hoja de prueba).",
+            )
         sub.set_defaults(handler=handler)
         return sub
 
@@ -306,7 +397,29 @@ def build_parser() -> argparse.ArgumentParser:
 
     add("update-lpg-lector", cmd_update_lpg_lector, "Reconstruye la hoja LPG_LECTOR desde LPG.")
 
-    sub = add("run-all", cmd_run_all, "Corre la secuencia completa (CPE, padron, LPG web, LPG_LECTOR).")
+    sub = add("sync-cert-auto", cmd_sync_cert_auto, "Descubre y sincroniza todos los certificados de granos (WSLPG).")
+    sub.add_argument("--fecha-desde", default=None, help="dd/mm/yyyy. Default: parametro del perfil o CP mas antigua.")
+    sub.add_argument("--granos", default=None, help="Codigos de grano separados por coma. Default: todos.")
+    sub.add_argument("--max-consultas", type=int, default=None)
+
+    sub = add("sync-cert-coe", cmd_sync_cert_coe, "Sincroniza uno o mas certificados puntuales por COE.")
+    sub.add_argument("--coe", type=int, required=True, action="append", help="Repetible: --coe 1 --coe 2")
+
+    add("sync-dic-codigos", cmd_sync_dic_codigos, "Sincroniza dic_codigos (tablas fijas + WSLPG).")
+    add("sync-padron-from-cert", cmd_sync_padron_from_cert, "Sincroniza padron_cuit con CUIT detectados en CERT.")
+    add("update-cert-lector", cmd_update_cert_lector, "Reconstruye la hoja CERT_LECTOR desde CERT.")
+    add("update-trazabilidad", cmd_update_trazabilidad, "Reconstruye la hoja TRAZABILIDAD (CP + CERT + LPG).")
+
+    sub = add("inspect-cert-raw", cmd_inspect_cert_raw, "Diagnostico de certificados contra AFIP real (Fase 0).")
+    sub.add_argument("--limit", type=int, default=3)
+
+    sub = add("copy-sheets", cmd_copy_sheets, "Copia tabs entre la hoja de produccion y la de test.")
+    sub.add_argument("--from", dest="source", choices=["prod", "test"], required=True)
+    sub.add_argument("--to", dest="dest", choices=["prod", "test"], required=True)
+    sub.add_argument("--roles", default=None, help="Roles separados por coma (ej. cert,cert_lector). Default segun direccion.")
+    sub.add_argument("--confirm", action="store_true", help="Obligatorio para escribir en la hoja de produccion.")
+
+    sub = add("run-all", cmd_run_all, "Corre la secuencia completa (CPE, padron, LPG, certificados, TRAZABILIDAD).")
     sub.add_argument("--headless", action="store_true", default=True)
     sub.add_argument("--no-headless", dest="headless", action="store_false")
 

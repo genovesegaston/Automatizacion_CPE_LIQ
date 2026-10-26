@@ -31,6 +31,10 @@ class Profile:
 
     google_service_account_path: str = ""
     google_sheet_id: str = ""
+    # Hoja de Google de prueba (copia de la de produccion) y destino activo
+    # ("prod" o "test"). Ver `active_sheet_id()` y sheets/migration.py.
+    google_sheet_id_test: str = ""
+    sheet_target: str = "prod"
     sheet_names: Dict[str, str] = field(default_factory=lambda: dict(defaults.DEFAULT_SHEET_NAMES))
 
     sync_params: Dict[str, Any] = field(default_factory=lambda: dict(defaults.DEFAULT_SYNC_PARAMS))
@@ -89,6 +93,25 @@ class Profile:
     def sheet_name(self, role: str) -> str:
         return self.sheet_names.get(role, defaults.DEFAULT_SHEET_NAMES.get(role, role))
 
+    # -- hoja de Google destino (produccion / test) ------------------------
+    def sheet_id_for(self, target: str) -> str:
+        """ID de la hoja de Google para `target` ("prod" o "test")."""
+
+        if target not in defaults.SHEET_TARGETS:
+            raise ValueError(f"Destino de hoja invalido: {target!r}. Valores permitidos: prod, test.")
+
+        sheet_id = self.google_sheet_id_test if target == "test" else self.google_sheet_id
+        if not sheet_id.strip():
+            raise ValueError(
+                "Falta el ID de la hoja de Google de TEST en el perfil."
+                if target == "test"
+                else "Falta el ID de la hoja de Google de produccion en el perfil."
+            )
+        return sheet_id.strip()
+
+    def active_sheet_id(self) -> str:
+        return self.sheet_id_for(self.sheet_target)
+
     # -- validacion ---------------------------------------------------------
     def validation_errors(self) -> List[str]:
         errors: List[str] = []
@@ -115,6 +138,12 @@ class Profile:
 
         if not self.google_sheet_id.strip():
             errors.append("Falta el ID (o link) de la hoja de calculo de Google.")
+
+        if self.sheet_target not in defaults.SHEET_TARGETS:
+            errors.append("El destino de hoja debe ser 'prod' o 'test'.")
+
+        if self.sheet_target == "test" and not self.google_sheet_id_test.strip():
+            errors.append("El destino activo es TEST pero falta el ID de la hoja de Google de prueba.")
 
         return errors
 

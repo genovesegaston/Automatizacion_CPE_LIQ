@@ -21,7 +21,7 @@ class FakeSheetsClient:
     def seed(self, sheet_name: str, headers: List[str], rows: List[List[Any]] | None = None) -> None:
         self.sheets[sheet_name] = [headers] + (rows or [])
 
-    def read_range(self, range_name: str) -> List[List[Any]]:
+    def read_range(self, range_name: str, unformatted: bool = False) -> List[List[Any]]:
         sheet_name = range_name.split("!", 1)[0]
         return [list(row) for row in self.sheets.get(sheet_name, [])]
 
@@ -61,6 +61,14 @@ class FakeSheetsClient:
     def ensure_sheet_exists(self, sheet_name: str) -> None:
         self.sheets.setdefault(sheet_name, [])
 
+    def ensure_headers(self, sheet_name: str, headers: List[str]) -> None:
+        table = self.sheets.setdefault(sheet_name, [])
+        if not table or not any(str(h).strip() for h in table[0]):
+            if table:
+                table[0] = list(headers)
+            else:
+                table.append(list(headers))
+
     def batch_update_values(self, update_requests: List[Dict[str, Any]]) -> Dict[str, Any]:
         for request in update_requests:
             self.write_range(request["range"], request["values"])
@@ -72,7 +80,7 @@ class FakeSheetsClient:
         self.sheets[sheet_name] = values
         return {}
 
-    def read_sheet_as_dicts(self, sheet_name: str) -> List[Dict[str, Any]]:
+    def read_sheet_as_dicts(self, sheet_name: str, unformatted: bool = False) -> List[Dict[str, Any]]:
         table = self.sheets.get(sheet_name, [])
         if not table:
             return []

@@ -21,6 +21,12 @@ class SyncParamsView(QWidget):
         self.estados_activos_edit = QLineEdit()
         self.estados_activos_edit.setPlaceholderText("Separados por coma. Ej: AC,CF,CO,RE,PA,PO")
 
+        self.cert_fecha_desde_edit = QLineEdit()
+        self.cert_fecha_desde_edit.setPlaceholderText("dd/mm/yyyy. Vacio = fecha de la Carta de Porte mas antigua")
+        self.cert_granos_edit = QLineEdit()
+        self.cert_granos_edit.setPlaceholderText("Codigos separados por coma. Vacio = todos los granos")
+        self.cert_max_consultas_spin = self._spin(1, 1000000)
+
         self.start_hour_spin = self._spin(0, 23)
         self.end_hour_spin = self._spin(0, 23)
 
@@ -38,6 +44,9 @@ class SyncParamsView(QWidget):
         form.addRow("Maximo de consultas por corrida automatica:", self.max_rango_auto_spin)
         form.addRow("Dias hacia atras a consultar en LPG:", self.dias_atras_lpg_spin)
         form.addRow("Estados CPE considerados activos:", self.estados_activos_edit)
+        form.addRow("Certificados - fecha desde:", self.cert_fecha_desde_edit)
+        form.addRow("Certificados - granos a buscar:", self.cert_granos_edit)
+        form.addRow("Certificados - maximo de consultas por corrida:", self.cert_max_consultas_spin)
         form.addRow("Ventana operativa - desde (hora):", self.start_hour_spin)
         form.addRow("Ventana operativa - hasta (hora):", self.end_hour_spin)
         form.addRow("Razon social en el selector de ARCA:", self.razon_social_edit)
@@ -61,6 +70,9 @@ class SyncParamsView(QWidget):
         self.max_rango_auto_spin.setValue(int(params.get("max_rango_auto", 1000)))
         self.dias_atras_lpg_spin.setValue(int(params.get("dias_atras_lpg", 10)))
         self.estados_activos_edit.setText(",".join(params.get("estados_activos", [])))
+        self.cert_fecha_desde_edit.setText(str(params.get("cert_fecha_desde", "") or ""))
+        self.cert_granos_edit.setText(",".join(str(g) for g in params.get("cert_granos", []) or []))
+        self.cert_max_consultas_spin.setValue(int(params.get("cert_max_consultas", 2000)))
 
         self.start_hour_spin.setValue(int(profile.operating_hours.get("start_hour", 8)))
         self.end_hour_spin.setValue(int(profile.operating_hours.get("end_hour", 18)))
@@ -69,6 +81,7 @@ class SyncParamsView(QWidget):
 
     def apply_to_profile(self, profile: Profile) -> None:
         profile.sync_params = {
+            **profile.sync_params,
             "tipo_cpe": self.tipo_cpe_spin.value(),
             "sucursal": self.sucursal_spin.value(),
             "margen_reproceso": self.margen_reproceso_spin.value(),
@@ -77,6 +90,9 @@ class SyncParamsView(QWidget):
             "estados_activos": [
                 s.strip().upper() for s in self.estados_activos_edit.text().split(",") if s.strip()
             ],
+            "cert_fecha_desde": self.cert_fecha_desde_edit.text().strip(),
+            "cert_granos": [g.strip() for g in self.cert_granos_edit.text().split(",") if g.strip()],
+            "cert_max_consultas": self.cert_max_consultas_spin.value(),
         }
         profile.operating_hours = {
             "start_hour": self.start_hour_spin.value(),

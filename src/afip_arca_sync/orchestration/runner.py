@@ -20,7 +20,7 @@ from datetime import datetime
 from typing import Callable, List, Optional
 
 from afip_arca_sync.config.profile import Profile
-from afip_arca_sync.orchestration import cpe_steps, lpg_steps, padron_steps
+from afip_arca_sync.orchestration import cert_steps, cpe_steps, lpg_steps, padron_steps
 from afip_arca_sync.orchestration.notifier import send_google_chat_alert
 
 logger = logging.getLogger(__name__)
@@ -73,9 +73,12 @@ def run_step(name: str, func: Callable[[], object], retries: int = 0, retry_dela
 
 
 def run_all(profile: Profile, headless_lpg: bool = True, notify_on_failure: bool = True) -> RunSummary:
-    """Corre la secuencia completa: CPE -> padron (desde CP) -> LPG web -> padron (desde LPG) -> LPG_LECTOR.
+    """Corre la secuencia completa: CPE -> padron (desde CP) -> LPG web -> padron (desde LPG)
+    -> LPG_LECTOR -> certificados -> padron (desde CERT) -> CERT_LECTOR -> TRAZABILIDAD.
 
-    Se detiene en el primer paso que falla (igual que el `.ps1` original).
+    Se detiene en el primer paso que falla (igual que el `.ps1` original). Los
+    pasos de certificados van al final para que una falla en ellos no frene
+    la sincronizacion de Cartas de Porte y Liquidaciones.
     """
 
     if not is_within_operating_hours(profile):
@@ -110,6 +113,10 @@ def run_all(profile: Profile, headless_lpg: bool = True, notify_on_failure: bool
         ),
         ("SYNC_PADRON_CUIT_FROM_LPG", lambda: padron_steps.run_sync_padron_cuit_from_lpg(profile), 0, 60),
         ("UPDATE_LPG_LECTOR", lambda: lpg_steps.run_update_lpg_lector(profile), 0, 60),
+        ("SYNC_CERT_AUTO", lambda: cert_steps.run_sync_cert_auto(profile), 2, 90),
+        ("SYNC_PADRON_CUIT_FROM_CERT", lambda: padron_steps.run_sync_padron_cuit_from_cert(profile), 0, 60),
+        ("UPDATE_CERT_LECTOR", lambda: cert_steps.run_update_cert_lector(profile), 0, 60),
+        ("UPDATE_TRAZABILIDAD", lambda: cert_steps.run_update_trazabilidad(profile), 0, 60),
     ]
 
     summary = RunSummary()
@@ -124,6 +131,7 @@ def run_all(profile: Profile, headless_lpg: bool = True, notify_on_failure: bool
             if notify_on_failure:
                 message = (
                     f"Perfil: {profile.name}\n"
+                    f"Hoja: {profile.sheet_target.upper()}\n"
                     f"Paso: {name}\n"
                     f"Intentos: {result.attempts}\n"
                     f"Error: {result.error}"

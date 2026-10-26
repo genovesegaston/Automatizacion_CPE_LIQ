@@ -292,3 +292,27 @@ def run_sync_padron_cuit_from_lpg(profile: Profile) -> SyncResult:
         cuit_field_candidates=LPG_CUIT_FIELD_CANDIDATES,
         search_raw_json=True,
     )
+
+
+# CUIT candidatos en la hoja CERT. Tambien se inspecciona RAW_JSON para tomar
+# corredor y remitente comercial, que no tienen columna propia.
+CERT_CUIT_FIELD_CANDIDATES = [
+    "CUIT_DEPOSITARIO",
+    "CUIT_TITULAR_PLANTA",
+    "CUIT_RECEPTOR",
+    "CUIT_DEPOSITANTE",
+]
+
+
+def run_sync_padron_cuit_from_cert(profile: Profile) -> SyncResult:
+    """Sincroniza padron_cuit a partir de los CUIT detectados en CERT
+    (depositario, titular de planta, receptor de transferencias, corredor)."""
+
+    logger.info("Iniciando sincronizacion de padron_cuit desde CERT.")
+
+    return sync_padron_cuit_from_source(
+        profile,
+        source_sheet_role="cert",
+        cuit_field_candidates=CERT_CUIT_FIELD_CANDIDATES,
+        search_raw_json=True,
+    )

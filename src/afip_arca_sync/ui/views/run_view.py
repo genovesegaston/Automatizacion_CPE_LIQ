@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QGridLayout,
     QLabel,
+    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QVBoxLayout,
@@ -36,14 +37,24 @@ class RunView(QWidget):
         self.headless_checkbox = QCheckBox("Ejecutar Playwright (LPG Web) en modo headless")
         self.headless_checkbox.setChecked(True)
 
+        self.test_sheet_checkbox = QCheckBox("Escribir en la hoja de TEST (no toca la hoja de produccion)")
+
         buttons = [
-            ("Ejecutar todo (CPE + padron + LPG + LPG_LECTOR)", self._run_all),
+            ("Ejecutar todo (CPE + padron + LPG + certificados + TRAZABILIDAD)", self._run_all),
             ("Sincronizar CPE (automatico)", self._run_sync_cpe_auto),
             ("Actualizar padron_cuit desde CP", self._run_sync_padron_from_cp),
             ("Sincronizar LPG Web (automatico)", self._run_sync_lpg_web_auto),
             ("Actualizar padron_cuit desde LPG", self._run_sync_padron_from_lpg),
             ("Actualizar cpe_lector", self._run_update_cpe_lector),
             ("Actualizar LPG_LECTOR", self._run_update_lpg_lector),
+            ("Sincronizar certificados (automatico)", self._run_sync_cert_auto),
+            ("Actualizar padron_cuit desde CERT", self._run_sync_padron_from_cert),
+            ("Actualizar CERT_LECTOR", self._run_update_cert_lector),
+            ("Actualizar TRAZABILIDAD", self._run_update_trazabilidad),
+            ("Sincronizar diccionario de codigos", self._run_sync_dic_codigos),
+            ("Diagnostico de certificados (Fase 0)", self._run_inspect_cert_raw),
+            ("Copiar datos base PROD -> TEST", self._run_copy_prod_to_test),
+            ("Migrar certificados TEST -> PROD", self._run_copy_test_to_prod),
             ("Verificar credenciales", self._run_check_credentials),
         ]
 
@@ -60,6 +71,7 @@ class RunView(QWidget):
         layout = QVBoxLayout(self)
         layout.addWidget(self.status_label)
         layout.addWidget(self.headless_checkbox)
+        layout.addWidget(self.test_sheet_checkbox)
         layout.addLayout(grid)
         layout.addWidget(QLabel("Salida:"))
         layout.addWidget(self.log_view, stretch=1)
@@ -67,6 +79,7 @@ class RunView(QWidget):
     def set_profile(self, profile: Optional[Profile]) -> None:
         self._profile = profile
         self.status_label.setText(f"Perfil activo: {profile.name}" if profile else "Ningun perfil seleccionado.")
+        self.test_sheet_checkbox.setChecked(bool(profile and profile.sheet_target == "test"))
 
     def _run_all(self):
         self._run(["run-all"] + ([] if self.headless_checkbox.isChecked() else ["--no-headless"]))
@@ -95,7 +108,41 @@ class RunView(QWidget):
     def _run_check_credentials(self):
         self._run(["check-credentials"])
 
-    def _run(self, extra_args: List[str]) -> None:
+    def _run_sync_cert_auto(self):
+        self._run(["sync-cert-auto"])
+
+    def _run_sync_padron_from_cert(self):
+        self._run(["sync-padron-from-cert"])
+
+    def _run_update_cert_lector(self):
+        self._run(["update-cert-lector"])
+
+    def _run_update_trazabilidad(self):
+        self._run(["update-trazabilidad"])
+
+    def _run_sync_dic_codigos(self):
+        self._run(["sync-dic-codigos"])
+
+    def _run_inspect_cert_raw(self):
+        self._run(["inspect-cert-raw"])
+
+    def _run_copy_prod_to_test(self):
+        if self._confirm("Se reemplazaran los tabs base (CP, LPG, padron, diccionarios) de la hoja de TEST con los de produccion."):
+            self._run(["copy-sheets", "--from", "prod", "--to", "test"], use_target=False)
+
+    def _run_copy_test_to_prod(self):
+        if self._confirm(
+            "Se reemplazaran en la hoja de PRODUCCION los tabs de certificados "
+            "(CERT, CERT_CTG, CERT_LECTOR, TRAZABILIDAD, dic_codigos, dic_plantas, padron_cuit) "
+            "con los de la hoja de TEST."
+        ):
+            self._run(["copy-sheets", "--from", "test", "--to", "prod", "--confirm"], use_target=False)
+
+    def _confirm(self, message: str) -> bool:
+        answer = QMessageBox.question(self, "Confirmar copia de hojas", message + "\n\n¿Continuar?")
+        return answer == QMessageBox.StandardButton.Yes
+
+    def _run(self, extra_args: List[str], use_target: bool = True) -> None:
         if self._profile is None:
             self.log_view.appendPlainText("Seleccione un perfil antes de ejecutar un paso.")
             return
@@ -105,6 +152,8 @@ class RunView(QWidget):
             return
 
         args = ["-m", "afip_arca_sync.cli", *extra_args, "--profile", self._profile.slug]
+        if use_target:
+            args += ["--sheet-target", "test" if self.test_sheet_checkbox.isChecked() else "prod"]
 
         self.log_view.appendPlainText(f"$ {sys.executable} {' '.join(args)}")
 

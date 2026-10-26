@@ -39,12 +39,19 @@ class GoogleSheetsClient:
         self.sheet_id = sheet_id
 
     # -- operaciones basicas ------------------------------------------------
-    def read_range(self, range_name: str) -> List[List[Any]]:
-        """Lee un rango de celdas, ej. "CP!A1:C10"."""
+    def read_range(self, range_name: str, unformatted: bool = False) -> List[List[Any]]:
+        """Lee un rango de celdas, ej. "CP!A1:C10".
 
-        result = self.service.spreadsheets().values().get(
-            spreadsheetId=self.sheet_id, range=range_name
-        ).execute()
+        Con `unformatted=True` los numeros llegan como numeros (sin separadores
+        de miles del locale de la hoja) y las fechas como texto formateado.
+        """
+
+        request: Dict[str, Any] = {"spreadsheetId": self.sheet_id, "range": range_name}
+        if unformatted:
+            request["valueRenderOption"] = "UNFORMATTED_VALUE"
+            request["dateTimeRenderOption"] = "FORMATTED_STRING"
+
+        result = self.service.spreadsheets().values().get(**request).execute()
         return result.get("values", [])
 
     def write_range(self, range_name: str, values: List[List[Any]]) -> Dict[str, Any]:
@@ -89,10 +96,10 @@ class GoogleSheetsClient:
         body = {"valueInputOption": "USER_ENTERED", "data": update_requests}
         return self.service.spreadsheets().values().batchUpdate(spreadsheetId=self.sheet_id, body=body).execute()
 
-    def read_sheet_as_dicts(self, sheet_name: str) -> List[Dict[str, Any]]:
+    def read_sheet_as_dicts(self, sheet_name: str, unformatted: bool = False) -> List[Dict[str, Any]]:
         """Lee una hoja completa como lista de dicts (fila 1 = encabezados)."""
 
-        values = self.read_range(f"{sheet_name}!A:ZZ")
+        values = self.read_range(f"{sheet_name}!A:ZZ", unformatted=unformatted)
         if not values:
             return []
 
@@ -256,8 +263,19 @@ class GoogleSheetsClient:
         self.append_rows(f"{sheet_name}!A:D", rows_with_timestamp)
 
 
-def build_sheets_client(profile) -> GoogleSheetsClient:
+def build_sheets_client(profile, target: Optional[str] = None) -> GoogleSheetsClient:
+    """Cliente sobre la hoja de produccion o de test del perfil.
+
+    Sin `target` se usa `profile.sheet_target` (por defecto "prod").
+    """
+
+    target = target or getattr(profile, "sheet_target", "prod") or "prod"
+    sheet_id = profile.sheet_id_for(target)
+
+    if target != "prod":
+        logger.info("Usando hoja de Google de %s (%s).", target.upper(), sheet_id)
+
     return GoogleSheetsClient(
         service_account_path=profile.google_service_account_path,
-        sheet_id=profile.google_sheet_id,
+        sheet_id=sheet_id,
     )

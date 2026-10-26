@@ -2,7 +2,7 @@
 
 Servicios cubiertos:
 - WSCPE: Carta de Porte Electronica.
-- WSLPG: Liquidacion y Certificacion de Granos (LPG y LSG).
+- WSLPG: Liquidacion y Certificacion de Granos (LPG, LSG y certificados cg*).
 
 Estos clientes solo consultan informacion: no emiten, anulan, confirman ni
 modifican estados de ningun documento.
@@ -249,7 +249,7 @@ class WscpeClient(BaseAfipSoapClient):
 
 
 class WslpgClient(BaseAfipSoapClient):
-    """Cliente para Liquidacion y Certificacion de Granos (WSLPG): LPG y LSG."""
+    """Cliente para Liquidacion y Certificacion de Granos (WSLPG): LPG, LSG y certificados."""
 
     service_name = "wslpg"
 
@@ -324,6 +324,78 @@ class WslpgClient(BaseAfipSoapClient):
         except Exception as exc:
             self._log_last_soap_messages()
             raise AfipWsnError(f"Error consultando LSG ptoEmision={pto_emision}, nroOrden={nro_orden}: {exc}") from exc
+
+    # -- Certificacion primaria de granos (solo metodos de consulta cg*) -----
+    # No se exponen cgAutorizar, cgInformarCalidad, cgSolicitarAnulacion ni
+    # cgConfirmarAnulacion: modifican datos en AFIP/ARCA.
+
+    def consultar_cert_por_coe(self, coe: int, pdf: str = "N") -> Dict[str, Any]:
+        """cgConsultarXCoe: detalle completo de un certificado (deposito, retiro,
+        transferencia o preexistente). Devuelve el contenido de `oReturn`."""
+
+        auth = self.get_auth()
+        try:
+            response = self.client.service.cgConsultarXCoe(auth=auth, coe=int(coe), pdf=pdf)
+            return unwrap_return(zeep_to_dict(response), "oReturn")
+        except Exception as exc:
+            self._log_last_soap_messages()
+            raise AfipWsnError(f"Error consultando certificado por COE {coe}: {exc}") from exc
+
+    def buscar_cert_con_saldo_disponible(
+        self,
+        cod_grano: int,
+        campania: int,
+        cuit_depositante: str | int | None = None,
+        fecha_emision_desde: Optional[str] = None,
+        fecha_emision_hasta: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """cgBuscarCertConSaldoDisponible: certificados del depositante con saldo.
+
+        `codGrano` y `campania` son obligatorios en el WSDL. Si no se informa
+        `cuit_depositante` se usa el CUIT representado del perfil. Las fechas
+        van en formato ISO (YYYY-MM-DD).
+        """
+
+        auth = self.get_auth()
+        params: Dict[str, Any] = {
+            "auth": auth,
+            "cuitDepositante": int(cuit_depositante or self.cuit),
+            "codGrano": int(cod_grano),
+            "campania": int(campania),
+        }
+        if fecha_emision_desde:
+            params["fechaEmisionDes"] = fecha_emision_desde
+        if fecha_emision_hasta:
+            params["fechaEmisionHas"] = fecha_emision_hasta
+
+        try:
+            response = self.client.service.cgBuscarCertConSaldoDisponible(**params)
+            return unwrap_return(zeep_to_dict(response), "oReturn")
+        except Exception as exc:
+            self._log_last_soap_messages()
+            raise AfipWsnError(
+                f"Error buscando certificados con saldo. codGrano={cod_grano}, campania={campania}: {exc}"
+            ) from exc
+
+    def consultar_tipos_grano(self) -> Dict[str, Any]:
+        return self.call_authenticated_operation("tipoGranoConsultar", self.get_auth())
+
+    def consultar_campanias(self) -> Dict[str, Any]:
+        return self.call_authenticated_operation("campaniasConsultar", self.get_auth())
+
+    def consultar_tipos_certificado_deposito(self) -> Dict[str, Any]:
+        return self.call_authenticated_operation("tipoCertificadoDepositoConsultar", self.get_auth())
+
+    def consultar_grados_referencia(self) -> Dict[str, Any]:
+        return self.call_authenticated_operation("codigoGradoReferenciaConsultar", self.get_auth())
+
+
+def unwrap_return(response: Any, key: str) -> Dict[str, Any]:
+    """Devuelve `response[key]` si Zeep no desenvolvio el wrapper (ej. `oReturn`)."""
+
+    if isinstance(response, dict) and isinstance(response.get(key), dict):
+        return response[key]
+    return response if isinstance(response, dict) else {}
 
 
 def build_wsaa_client(profile) -> WSAAClient:

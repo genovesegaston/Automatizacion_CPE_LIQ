@@ -81,3 +81,38 @@ def test_run_all_stops_on_first_failing_step(monkeypatch):
     assert not summary.steps[0].ok
     assert len(summary.steps) == 1
     assert called["padron"] is False
+
+
+def test_run_all_runs_cert_steps_after_existing_ones(monkeypatch):
+    profile = Profile(name="Demo")
+    monkeypatch.setattr(runner, "is_within_operating_hours", lambda profile, now=None: True)
+
+    from afip_arca_sync.orchestration import cert_steps, cpe_steps, lpg_steps, padron_steps
+
+    for module, name in [
+        (cpe_steps, "run_sync_cpe_auto"),
+        (padron_steps, "run_sync_padron_cuit_from_cp"),
+        (lpg_steps, "run_sync_lpg_web_auto"),
+        (padron_steps, "run_sync_padron_cuit_from_lpg"),
+        (lpg_steps, "run_update_lpg_lector"),
+        (cert_steps, "run_sync_cert_auto"),
+        (padron_steps, "run_sync_padron_cuit_from_cert"),
+        (cert_steps, "run_update_cert_lector"),
+        (cert_steps, "run_update_trazabilidad"),
+    ]:
+        monkeypatch.setattr(module, name, lambda *a, **k: None)
+
+    summary = runner.run_all(profile)
+
+    assert summary.ok
+    assert [step.name for step in summary.steps] == [
+        "SYNC_CPE_AUTO",
+        "SYNC_PADRON_CUIT_FROM_CP",
+        "SYNC_LPG_WEB_AUTO",
+        "SYNC_PADRON_CUIT_FROM_LPG",
+        "UPDATE_LPG_LECTOR",
+        "SYNC_CERT_AUTO",
+        "SYNC_PADRON_CUIT_FROM_CERT",
+        "UPDATE_CERT_LECTOR",
+        "UPDATE_TRAZABILIDAD",
+    ]
