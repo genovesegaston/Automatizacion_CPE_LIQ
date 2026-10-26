@@ -50,3 +50,15 @@ def test_main_window_loads_and_saves_profile(qapp, isolated_home):
     reloaded = store.load(profile.slug)
     assert reloaded.sync_params["tipo_cpe"] == 74
     assert reloaded.sync_params["estados_activos"] == ["AC", "CF"]
+
+
+def test_main_window_launches_wizard_when_no_profiles_exist(qapp, isolated_home, monkeypatch):
+    from afip_arca_sync.ui.main_window import MainWindow
+
+    called = {"count": 0}
+    monkeypatch.setattr(MainWindow, "_run_setup_wizard", lambda self: called.__setitem__("count", called["count"] + 1))
+
+    window = MainWindow()
+
+    assert window.profiles_view.list_widget.count() == 0
+    assert called["count"] == 1

@@ -6,6 +6,7 @@ __pycache__/
 *.egg-info/
 build/
 dist/
+dist_installer/
 
 # Variables y secretos
 .env

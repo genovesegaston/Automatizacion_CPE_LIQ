@@ -24,7 +24,7 @@ de esta herramienta). En un servidor sin entorno gráfico hay dos caminos:
 
 ```bash
 sudo apt update
-sudo apt install -y python3.11 python3.11-venv git openssl \
+sudo apt install -y python3.11 python3.11-venv git \
     libnss3 libatk-bridge2.0-0 libgtk-3-0 libasound2 xvfb
 
 sudo useradd --system --create-home --shell /usr/sbin/nologin afip-arca-sync

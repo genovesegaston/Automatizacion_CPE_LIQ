@@ -20,6 +20,7 @@ from afip_arca_sync.ui.views.credentials_view import CredentialsView
 from afip_arca_sync.ui.views.notifications_view import NotificationsView
 from afip_arca_sync.ui.views.profiles_view import ProfilesView
 from afip_arca_sync.ui.views.run_view import RunView
+from afip_arca_sync.ui.views.setup_wizard import ProfileSetupWizard
 from afip_arca_sync.ui.views.sheets_view import SheetsView
 from afip_arca_sync.ui.views.sync_params_view import SyncParamsView
 
@@ -70,8 +71,34 @@ class MainWindow(QMainWindow):
         layout.addWidget(splitter)
         self.setCentralWidget(central)
 
+        self._build_menu()
+
         if self.profiles_view.current_slug():
             self._load_profile(self.profiles_view.current_slug())
+        elif not self.store.list_profiles():
+            self._run_setup_wizard()
+
+    def _build_menu(self) -> None:
+        tools_menu = self.menuBar().addMenu("Herramientas")
+
+        new_profile_action = tools_menu.addAction("Nuevo perfil (asistente)")
+        new_profile_action.triggered.connect(self._run_setup_wizard)
+
+        verify_setup_action = tools_menu.addAction("Verificar instalacion / reinstalar componentes")
+        verify_setup_action.triggered.connect(self._run_setup_dialog)
+
+    def _run_setup_wizard(self) -> None:
+        wizard = ProfileSetupWizard(self)
+        if wizard.exec() == ProfileSetupWizard.DialogCode.Accepted and wizard.created_profile is not None:
+            profile = wizard.created_profile
+            self.store.save(profile)
+            self.profiles_view.refresh(select_slug=profile.slug)
+            self._load_profile(profile.slug)
+
+    def _run_setup_dialog(self) -> None:
+        from afip_arca_sync.ui.bootstrap import run_setup_dialog
+
+        run_setup_dialog(self)
 
     def _load_profile(self, slug: str) -> None:
         try:

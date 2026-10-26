@@ -2,7 +2,8 @@
 
 Responsabilidades:
 - Generar el TRA (Login Ticket Request).
-- Firmar el TRA con certificado X.509 y clave privada (via OpenSSL).
+- Firmar el TRA con certificado X.509 y clave privada (CMS/PKCS#7, via la
+  libreria cryptography).
 - Enviar el CMS firmado al WSAA mediante loginCms.
 - Recibir y parsear el TA (Ticket de Acceso).
 - Cachear token/sign por servicio mientras este vigente.
@@ -19,8 +20,6 @@ from __future__ import annotations
 import base64
 import json
 import logging
-import subprocess
-import tempfile
 import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
@@ -28,6 +27,9 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.serialization import pkcs7
 from zeep import Client
 from zeep.exceptions import Fault
 
@@ -113,40 +115,41 @@ class WSAAClient:
 </loginTicketRequest>
 """
 
+    def _load_certificate(self) -> x509.Certificate:
+        try:
+            return x509.load_pem_x509_certificate(self.cert_path.read_bytes())
+        except Exception as exc:  # noqa: BLE001 - se traduce a un mensaje claro para el usuario
+            raise RuntimeError(
+                f"No se pudo leer el certificado AFIP ({self.cert_path}). "
+                f"Verifique que sea un archivo .crt/.pem valido. Detalle: {exc}"
+            ) from exc
+
+    def _load_private_key(self):
+        password = self.key_passphrase.encode("utf-8") if self.key_passphrase else None
+        try:
+            return serialization.load_pem_private_key(self.key_path.read_bytes(), password=password)
+        except Exception as exc:  # noqa: BLE001 - se traduce a un mensaje claro para el usuario
+            raise RuntimeError(
+                f"No se pudo leer la clave privada AFIP ({self.key_path}). "
+                f"Verifique el archivo y, si tiene passphrase, que sea correcta. Detalle: {exc}"
+            ) from exc
+
     def sign_tra(self, tra_xml: str) -> str:
-        """Firma el TRA con OpenSSL (smime/PKCS#7) y devuelve el CMS en Base64."""
+        """Firma el TRA (CMS/PKCS#7 adjunto, DER) y devuelve el resultado en Base64."""
 
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            tmp_path = Path(tmp_dir)
-            tra_path = tmp_path / "LoginTicketRequest.xml"
-            cms_path = tmp_path / "LoginTicketRequest.cms"
+        certificate = self._load_certificate()
+        private_key = self._load_private_key()
 
-            tra_path.write_text(tra_xml, encoding="utf-8")
+        logger.info("Firmando TRA (CMS/PKCS7)")
 
-            command = [
-                "openssl", "smime", "-sign",
-                "-in", str(tra_path),
-                "-signer", str(self.cert_path),
-                "-inkey", str(self.key_path),
-                "-out", str(cms_path),
-                "-outform", "DER",
-                "-nodetach",
-            ]
+        cms_bytes = (
+            pkcs7.PKCS7SignatureBuilder()
+            .set_data(tra_xml.encode("utf-8"))
+            .add_signer(certificate, private_key, hashes.SHA256())
+            .sign(serialization.Encoding.DER, [])
+        )
 
-            if self.key_passphrase:
-                command.extend(["-passin", f"pass:{self.key_passphrase}"])
-
-            logger.info("Firmando TRA con OpenSSL")
-
-            result = subprocess.run(command, capture_output=True, text=True, check=False)
-
-            if result.returncode != 0:
-                raise RuntimeError(
-                    f"Error al firmar el TRA con OpenSSL.\nSTDOUT: {result.stdout}\nSTDERR: {result.stderr}"
-                )
-
-            cms_bytes = cms_path.read_bytes()
-            return base64.b64encode(cms_bytes).decode("ascii")
+        return base64.b64encode(cms_bytes).decode("ascii")
 
     def call_login_cms(self, cms_base64: str, retries: int = 2, retry_delay_seconds: float = 3.0) -> str:
         """Invoca loginCms contra WSAA, con un par de reintentos ante errores de red."""
@@ -266,7 +269,7 @@ class WSAAClient:
         return ta
 
     def offline_sign_test(self, service: str) -> str:
-        """Genera y firma un TRA sin llamar a WSAA (valida cert/clave/OpenSSL)."""
+        """Genera y firma un TRA sin llamar a WSAA (valida cert/clave)."""
 
         tra_xml = self.create_tra_xml(service)
         cms_base64 = self.sign_tra(tra_xml)

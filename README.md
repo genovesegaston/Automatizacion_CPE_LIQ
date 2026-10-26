@@ -21,10 +21,26 @@ Incluye:
   homologación) y su clave privada.
 - Un Service Account de Google Cloud con acceso de edición a la hoja de
   cálculo destino.
-- OpenSSL disponible en el `PATH` (se usa para firmar el TRA de WSAA).
 - Google Chrome/Chromium (lo instala Playwright) para el scraping de ARCA.
 
-## Instalación
+## Instalación (usuario final, Windows)
+
+Si te pasaron el instalador (`AFIP-ARCA-Sync-Setup-<version>.exe`), no
+necesitás Python ni ningún paso de línea de comandos:
+
+1. Ejecutá el instalador y seguí el asistente (Siguiente > Siguiente >
+   Instalar). No pide permisos de administrador.
+2. Abrí "AFIP/ARCA Sync" desde el Menú Inicio o el acceso directo del
+   Escritorio.
+3. La primera vez que abre, la app descarga automáticamente el navegador
+   que necesita para consultar ARCA (requiere internet, tarda unos
+   minutos; solo pasa una vez).
+4. Se abre un asistente para crear tu primer perfil (empresa): certificado
+   y clave de AFIP, Service Account de Google y la hoja de cálculo destino.
+   Si no tenés algún dato a mano, podés cancelarlo y completarlo después
+   desde **Herramientas > Nuevo perfil (asistente)**.
+
+## Instalación (desarrollo)
 
 ```bash
 python -m venv .venv
@@ -34,6 +50,21 @@ python -m venv .venv
 pip install -e ".[ui,dev]"
 playwright install chromium
 ```
+
+## Generar el instalador (para distribuir)
+
+Requiere [Inno Setup](https://jrsoftware.org/isinfo.php) instalado (solo en
+la PC donde se genera el instalador, no en la del usuario final).
+
+```powershell
+.\packaging\build.ps1
+```
+
+Esto instala las dependencias de build, corre PyInstaller (deja el build en
+`dist/afip-arca-sync/`) y compila el instalador final con Inno Setup
+(`dist_installer/AFIP-ARCA-Sync-Setup-<version>.exe`). Si Inno Setup no está
+en el `PATH`, el script deja el build de PyInstaller listo y avisa cómo
+compilar el instalador manualmente desde `packaging/inno/afip-arca-sync.iss`.
 
 ## Primer uso
 

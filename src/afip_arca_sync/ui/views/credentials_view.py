@@ -117,4 +117,4 @@ class CredentialsView(QWidget):
             QMessageBox.critical(self, "Error validando credenciales", str(exc))
             return
 
-        QMessageBox.information(self, "Credenciales OK", "Certificado, clave y firma OpenSSL verificados correctamente.")
+        QMessageBox.information(self, "Credenciales OK", "Certificado, clave y firma verificados correctamente.")
