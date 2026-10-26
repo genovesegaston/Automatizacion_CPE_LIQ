@@ -15,6 +15,8 @@ se combinan estas fuentes:
    transferencia (`coeCertificadoDeposito`).
 4. EXISTENTE: los certificados ya guardados en CERT que siguen activos y con
    saldo, para actualizar su saldo aunque ya no aparezcan en la busqueda.
+   Los que la busqueda por saldo informa con el mismo saldo que CERT no se
+   vuelven a consultar (ver `coes_con_saldo_sin_cambios`).
 
 Este modulo no consulta AFIP ni escribe en Google Sheets: solo transforma datos.
 """
@@ -25,7 +27,7 @@ import json
 from datetime import date, datetime
 from typing import Any, Dict, Iterable, List, Optional
 
-from afip_arca_sync.common.text_utils import first_available, normalize_key, normalize_text
+from afip_arca_sync.common.text_utils import first_available, normalize_comparable, normalize_key, normalize_text
 
 FUENTE_LPG = "LPG"
 FUENTE_SALDO = "SALDO"
@@ -138,6 +140,47 @@ def select_campanias(
     return sorted(codes)
 
 
+def campanias_recientes(
+    campanias_disponibles: Iterable[Any] = (),
+    cantidad: int = 6,
+    hoy: Optional[date] = None,
+) -> List[int]:
+    """Las `cantidad` campanias mas recientes que ya empezaron (anio de inicio <= hoy).
+
+    Se toman de las que informa WSLPG (campaniasConsultar); si no informa
+    ninguna se generan desde los anios calendario.
+    """
+
+    hoy = hoy or date.today()
+    por_inicio: Dict[int, int] = {}
+
+    for code in campanias_disponibles:
+        start = campania_start_year(code)
+        if start is not None and start <= hoy.year:
+            por_inicio[start] = int(normalize_key(code))
+
+    if not por_inicio:
+        por_inicio = {year: campania_code(year) for year in range(hoy.year - cantidad + 1, hoy.year + 1)}
+
+    inicios = sorted(por_inicio)[-cantidad:] if cantidad > 0 else []
+    return [por_inicio[start] for start in inicios]
+
+
+def campanias_from_rows(rows: Iterable[Dict[str, Any]], keys: List[str], hoy: Optional[date] = None) -> List[int]:
+    """Campanias (ya empezadas) que figuran en las filas de una hoja, ej. CERT.CAMPANIA o CP.COSECHA."""
+
+    hoy = hoy or date.today()
+    codes = set()
+
+    for row in rows:
+        code = normalize_key(first_available(row, keys))
+        start = campania_start_year(code)
+        if start is not None and start <= hoy.year:
+            codes.add(int(code))
+
+    return sorted(codes, key=campania_start_year)
+
+
 # -- LPG -> certificados ------------------------------------------------------
 def _iter_certificados(value: Any) -> Iterable[Dict[str, Any]]:
     """Recorre el JSON y devuelve cada item dentro de un nodo `certificados`."""
@@ -158,18 +201,38 @@ def _iter_certificados(value: Any) -> Iterable[Dict[str, Any]]:
             yield from _iter_certificados(item)
 
 
-def lpg_cert_links(lpg_rows: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def es_liquidacion_anulada(row: Dict[str, Any]) -> bool:
+    """True si la fila de LPG es una liquidacion anulada.
+
+    WSLPG puede seguir informando ESTADO="AC" en una liquidacion anulada por
+    contra documento; en ese caso la anulacion solo figura en el portal
+    (ESTADO_HTML="Anulado por Contra Documento COE ...").
+    """
+
+    return (
+        normalize_comparable(row.get("ESTADO")) == "AN"
+        or "ANULAD" in normalize_comparable(row.get("ESTADO_HTML"))
+    )
+
+
+def lpg_cert_links(lpg_rows: Iterable[Dict[str, Any]], incluir_anuladas: bool = False) -> List[Dict[str, Any]]:
     """Vinculos liquidacion -> certificado extraidos del RAW_JSON de la hoja LPG.
 
     Cada vinculo: {COE_LIQUIDACION, COE_CERTIFICADO, KG, ES_AJUSTE, FECHA,
     CUIT_COMPRADOR}. En liquidaciones `KG` son los kilos del certificado
     aplicados a esa liquidacion; en ajustes se informa el COE sin kilos (el
     ajuste no cambia los kilos certificados liquidados).
+
+    Las liquidaciones anuladas se omiten (no liquidan kilos), salvo con
+    `incluir_anuladas=True`.
     """
 
     links: List[Dict[str, Any]] = []
 
     for row in lpg_rows:
+        if not incluir_anuladas and es_liquidacion_anulada(row):
+            continue
+
         data = parse_raw_json(row.get("RAW_JSON"))
         if not data:
             continue
@@ -204,7 +267,13 @@ def lpg_cert_links(lpg_rows: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 
 def cert_coes_from_lpg(lpg_rows: Iterable[Dict[str, Any]]) -> List[str]:
-    return sorted({link["COE_CERTIFICADO"] for link in lpg_cert_links(lpg_rows)})
+    """COE de certificados referenciados en LPG, para descubrirlos.
+
+    Incluye los de liquidaciones anuladas: el certificado sigue existiendo (y
+    al anularse la liquidacion recupera el saldo), solo no suma kilos liquidados.
+    """
+
+    return sorted({link["COE_CERTIFICADO"] for link in lpg_cert_links(lpg_rows, incluir_anuladas=True)})
 
 
 # -- busqueda por saldo -------------------------------------------------------
@@ -256,6 +325,31 @@ def chained_deposit_coes(cert_records: Iterable[Dict[str, Any]]) -> List[str]:
         for record in cert_records
         if normalize_key(record.get("COE_CERT_DEPOSITO_ORIGEN"))
     })
+
+
+def coes_con_saldo_sin_cambios(cert_rows: Iterable[Dict[str, Any]], saldos: Dict[str, Any]) -> List[str]:
+    """Certificados de CERT que la busqueda por saldo informa con los mismos kilos disponibles.
+
+    `saldos` es {COE: kilosDisponibles} de cgBuscarCertConSaldoDisponible.
+    Estos certificados no se vuelven a consultar con cgConsultarXCoe: lo que
+    cambia en un certificado activo (liquidaciones, retiros, transferencias)
+    cambia su saldo. Se consultan igual los anulados, los que no tienen saldo
+    guardado y los depositos sin calidad informada (grado y factor vacios).
+    """
+
+    coes = set()
+    for row in cert_rows:
+        coe = normalize_key(row.get("COE"))
+        if coe not in saldos or normalize_text(saldos[coe]) == "":
+            continue
+        if normalize_text(row.get("ESTADO")).upper() == "AN" or normalize_text(row.get("KILOS_DISPONIBLES")) == "":
+            continue
+        sin_calidad = not normalize_text(row.get("COD_GRADO")) and not normalize_text(row.get("VALOR_FACTOR"))
+        if normalize_text(row.get("TIPO_CERTIFICADO")).upper() == "P" and sin_calidad:
+            continue
+        if abs(to_float(row.get("KILOS_DISPONIBLES")) - to_float(saldos[coe])) < 0.01:
+            coes.add(coe)
+    return sorted(coes)
 
 
 def existing_coes_to_refresh(cert_rows: Iterable[Dict[str, Any]]) -> List[str]:

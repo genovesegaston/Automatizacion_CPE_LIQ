@@ -1,3 +1,4 @@
+from afip_arca_sync.cert.lector import build_cert_lector_rows
 from afip_arca_sync.cert.normalizers import normalize_cert, normalize_cert_ctgs
 from afip_arca_sync.cert.trazabilidad import build_trazabilidad_rows
 
@@ -49,3 +50,30 @@ def test_cp_anulada_y_lpg_sin_certificado():
     assert rows[0]["ESTADO_TRAZABILIDAD"] == "Carta de porte anulada"
     assert rows[1]["ORIGEN_FILA"] == "LPG_SIN_CERTIFICADO"
     assert rows[1]["COES_LIQUIDACION"] == "330199"
+
+
+def test_liquidacion_anulada_no_suma_kilos_ni_figura_sin_certificado():
+    # Caso real: ESTADO="AC" en WSLPG pero anulada por contra documento en el portal.
+    anulada = {**fx.lpg_row("330132606988", fx.COE_DEPOSITO, 28000.0),
+               "ESTADO": "AC", "ESTADO_HTML": "Anulado por Contra Documento COE 330132611939"}
+    reemplazo = fx.lpg_row("330132611940", fx.COE_DEPOSITO, 28000.0)
+    anulada_sin_cert = {"COE": "330199", "TIPO_LIQUIDACION": "LPG", "KG": "1000", "ESTADO": "AN",
+                        "RAW_JSON": '{"liquidacion": {"pesoNetoSinCertificado": 1000}}'}
+
+    fila = _estado(fx.raw_deposito(kilos_disponible="0.00"), [anulada, reemplazo, anulada_sin_cert])
+
+    assert fila["KG_LIQUIDADOS_CERT"] == 28000.0
+    assert fila["COES_LIQUIDACION"] == "330132611940"
+
+    # Ni "Liquidada sin certificado" ni "Liquidada (certificado no consultado)" por una anulada.
+    assert build_trazabilidad_rows(cp_rows=[], cert_rows=[], cert_ctg_rows=[], lpg_rows=[anulada, anulada_sin_cert]) == []
+
+
+def test_cert_lector_kg_liquidados_sin_anuladas():
+    anulada = {**fx.lpg_row("330132606988", fx.COE_DEPOSITO, 28000.0), "ESTADO_HTML": "Anulado"}
+    reemplazo = fx.lpg_row("330132611940", fx.COE_DEPOSITO, 28000.0)
+
+    lector = build_cert_lector_rows([normalize_cert(fx.raw_deposito())], lpg_rows=[anulada, reemplazo])
+
+    assert lector[0]["KG_LIQUIDADOS"] == 28000.0
+    assert lector[0]["LIQUIDACIONES"] == "330132611940"

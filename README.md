@@ -129,12 +129,15 @@ así que `sync-cert-auto` los descubre combinando:
 1. **LPG**: los certificados electrónicos (tipo 332) que cada liquidación
    guardada en la hoja `LPG` declara haber liquidado.
 2. **SALDO**: `cgBuscarCertConSaldoDisponible` para **todos** los granos de
-   WSLPG × las campañas desde la Carta de Porte más antigua (con una campaña
-   de margen). Trae los certificados con saldo aunque no tengan CTG ni
-   figuren en ninguna liquidación (preexistentes, transferencias recibidas).
+   WSLPG × las últimas `cert_campanias_atras` campañas (6 por defecto) más
+   las campañas que ya figuran en `CERT` y en `CP`. Con `--fecha-desde` o el
+   parámetro `cert_fecha_desde` se barren, en cambio, las campañas desde esa
+   fecha. Trae los certificados con saldo aunque no tengan CTG ni figuren en
+   ninguna liquidación (preexistentes, transferencias recibidas).
 3. **ENCADENADO**: el depósito de origen de cada retiro o transferencia.
 4. **EXISTENTE**: los certificados ya guardados que siguen activos con saldo,
-   para actualizar su saldo.
+   para actualizar su saldo. Los que la búsqueda por saldo informa con el
+   mismo saldo que `CERT` no se vuelven a consultar con `cgConsultarXCoe`.
 
 Limitación: un certificado que ya no tiene saldo, nunca se liquidó y no se
 capturó antes no se puede descubrir por WS. Corriendo el paso en forma

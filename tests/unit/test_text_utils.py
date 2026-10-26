@@ -1,6 +1,7 @@
 from afip_arca_sync.common.text_utils import (
     deep_find_first,
     first_available,
+    normalize_comparable,
     normalize_date,
     normalize_key,
     normalize_number,
@@ -62,3 +63,10 @@ def test_remove_heavy_fields_masks_pdf():
 
 def test_to_raw_json_serializes_non_ascii():
     assert "CAMPAÑA" in to_raw_json({"CAMPAÑA": "2025/2026"})
+
+
+def test_normalize_comparable_ignores_accents_case_and_punctuation():
+    assert normalize_comparable("Maíz") == "MAIZ"
+    assert normalize_comparable("COLZA  00    CANOLA") == normalize_comparable("Colza 00 / Canola") == "COLZA 00 CANOLA"
+    assert normalize_comparable("Anulado por Contra Documento") == "ANULADO POR CONTRA DOCUMENTO"
+    assert normalize_comparable(None) == ""

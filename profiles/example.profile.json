@@ -37,6 +37,7 @@
     "dias_atras_lpg": 10,
     "estados_activos": ["AC", "CF", "CO", "RE", "PA", "PO"],
     "cert_fecha_desde": "",
+    "cert_campanias_atras": 6,
     "cert_granos": [],
     "cert_max_consultas": 2000
   },

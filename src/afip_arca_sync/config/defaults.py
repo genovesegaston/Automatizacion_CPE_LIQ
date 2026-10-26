@@ -86,8 +86,10 @@ DEFAULT_SYNC_PARAMS = {
     "dias_atras_lpg": 10,
     "estados_activos": list(CPE_ESTADOS_ABIERTOS_DEFAULT),
     # Certificados (WSLPG cg*). Fecha desde (dd/mm/yyyy o yyyy-mm-dd) para
-    # elegir las campanias a barrer; vacio = fecha de la CP mas antigua en CP.
+    # elegir las campanias a barrer. Vacio = las ultimas `cert_campanias_atras`
+    # campanias mas las que ya figuran en CERT y en CP.
     "cert_fecha_desde": "",
+    "cert_campanias_atras": 6,
     # Codigos de grano a barrer en la busqueda por saldo. Vacio = todos los
     # granos que informa WSLPG (tipoGranoConsultar).
     "cert_granos": [],

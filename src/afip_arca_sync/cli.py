@@ -398,7 +398,7 @@ def build_parser() -> argparse.ArgumentParser:
     add("update-lpg-lector", cmd_update_lpg_lector, "Reconstruye la hoja LPG_LECTOR desde LPG.")
 
     sub = add("sync-cert-auto", cmd_sync_cert_auto, "Descubre y sincroniza todos los certificados de granos (WSLPG).")
-    sub.add_argument("--fecha-desde", default=None, help="dd/mm/yyyy. Default: parametro del perfil o CP mas antigua.")
+    sub.add_argument("--fecha-desde", default=None, help="dd/mm/yyyy. Default: parametro del perfil o ultimas campanias + CERT + CP.")
     sub.add_argument("--granos", default=None, help="Codigos de grano separados por coma. Default: todos.")
     sub.add_argument("--max-consultas", type=int, default=None)
 

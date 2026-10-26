@@ -2,13 +2,16 @@ import json
 
 from afip_arca_sync.cert.normalizers import (
     CERT_COLUMNS,
+    CERT_FIELDS_TO_COMPARE,
     RAW_JSON_MAX_CHARS,
     get_errores,
     normalize_cert,
     normalize_cert_ctgs,
 )
+from afip_arca_sync.sheets.sync_engine import SheetSyncEngine
 
 from tests import cert_fixtures as fx
+from tests.fakes import FakeSheetsClient
 
 
 def test_normalize_deposito_extracts_weights_ctgs_and_plant():
@@ -88,3 +91,22 @@ def test_raw_json_is_truncated_for_huge_certificates():
 def test_get_errores_handles_single_and_list():
     assert get_errores({"errores": {"error": {"codigo": "1", "descripcion": "x"}}}) == [{"codigo": "1", "descripcion": "x"}]
     assert get_errores({"errores": None}) == []
+
+
+def test_ctg_order_from_afip_does_not_change_record():
+    # AFIP devuelve primaria.ctg en distinto orden en cada consulta.
+    raw = fx.raw_deposito()
+    raw_invertido = fx.raw_deposito()
+    raw_invertido["primaria"]["ctg"] = list(reversed(raw_invertido["primaria"]["ctg"]))
+
+    record = normalize_cert(raw)
+    record_invertido = normalize_cert(raw_invertido)
+
+    assert record_invertido["CTGS"] == record["CTGS"] == f"{fx.CTG_1};{fx.CTG_2}"
+    assert [row["CLAVE"] for row in normalize_cert_ctgs(raw_invertido)] == [
+        row["CLAVE"] for row in normalize_cert_ctgs(raw)
+    ]
+    # RAW_JSON conserva el orden de AFIP, pero no se compara: no genera actualizaciones.
+    assert "RAW_JSON" not in CERT_FIELDS_TO_COMPARE
+    engine = SheetSyncEngine(FakeSheetsClient())
+    assert engine.detect_changes(record, record_invertido, CERT_FIELDS_TO_COMPARE) == {}

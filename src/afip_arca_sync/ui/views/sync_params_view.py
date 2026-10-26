@@ -22,7 +22,8 @@ class SyncParamsView(QWidget):
         self.estados_activos_edit.setPlaceholderText("Separados por coma. Ej: AC,CF,CO,RE,PA,PO")
 
         self.cert_fecha_desde_edit = QLineEdit()
-        self.cert_fecha_desde_edit.setPlaceholderText("dd/mm/yyyy. Vacio = fecha de la Carta de Porte mas antigua")
+        self.cert_fecha_desde_edit.setPlaceholderText("dd/mm/yyyy. Vacio = ultimas campanias + las de CERT y CP")
+        self.cert_campanias_atras_spin = self._spin(0, 50)
         self.cert_granos_edit = QLineEdit()
         self.cert_granos_edit.setPlaceholderText("Codigos separados por coma. Vacio = todos los granos")
         self.cert_max_consultas_spin = self._spin(1, 1000000)
@@ -45,6 +46,7 @@ class SyncParamsView(QWidget):
         form.addRow("Dias hacia atras a consultar en LPG:", self.dias_atras_lpg_spin)
         form.addRow("Estados CPE considerados activos:", self.estados_activos_edit)
         form.addRow("Certificados - fecha desde:", self.cert_fecha_desde_edit)
+        form.addRow("Certificados - campanias hacia atras (sin fecha desde):", self.cert_campanias_atras_spin)
         form.addRow("Certificados - granos a buscar:", self.cert_granos_edit)
         form.addRow("Certificados - maximo de consultas por corrida:", self.cert_max_consultas_spin)
         form.addRow("Ventana operativa - desde (hora):", self.start_hour_spin)
@@ -71,6 +73,7 @@ class SyncParamsView(QWidget):
         self.dias_atras_lpg_spin.setValue(int(params.get("dias_atras_lpg", 10)))
         self.estados_activos_edit.setText(",".join(params.get("estados_activos", [])))
         self.cert_fecha_desde_edit.setText(str(params.get("cert_fecha_desde", "") or ""))
+        self.cert_campanias_atras_spin.setValue(int(params.get("cert_campanias_atras", 6)))
         self.cert_granos_edit.setText(",".join(str(g) for g in params.get("cert_granos", []) or []))
         self.cert_max_consultas_spin.setValue(int(params.get("cert_max_consultas", 2000)))
 
@@ -91,6 +94,7 @@ class SyncParamsView(QWidget):
                 s.strip().upper() for s in self.estados_activos_edit.text().split(",") if s.strip()
             ],
             "cert_fecha_desde": self.cert_fecha_desde_edit.text().strip(),
+            "cert_campanias_atras": self.cert_campanias_atras_spin.value(),
             "cert_granos": [g.strip() for g in self.cert_granos_edit.text().split(",") if g.strip()],
             "cert_max_consultas": self.cert_max_consultas_spin.value(),
         }

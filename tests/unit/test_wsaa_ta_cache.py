@@ -1,8 +1,10 @@
+import shutil
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
-from afip_arca_sync.afip.wsaa import TicketAcceso, WSAAClient
+from afip_arca_sync.afip.wsaa import TicketAcceso, WSAACacheError, WSAAClient
 
 
 @pytest.fixture
@@ -104,3 +106,43 @@ def test_get_ta_calls_wsaa_when_no_cache(client, monkeypatch):
     assert ta.token == "abc"
     assert ta.sign == "def"
     assert called["cms"] == "fake-cms-base64"
+
+
+def _fail_if_wsaa_called(*args, **kwargs):
+    raise AssertionError("No deberia pedir un TA nuevo a WSAA")
+
+
+def test_unreadable_cache_raises_without_calling_wsaa(client, monkeypatch):
+    # Corte de E/S del disco: el archivo existe pero no se puede leer.
+    client._save_ta_to_cache(_make_ta(datetime.now(timezone.utc) + timedelta(hours=6)))
+    cache_path = client._get_cache_path("wscpe")
+    original_read_text = Path.read_text
+
+    def read_text_con_error(self, *args, **kwargs):
+        if self == cache_path:
+            raise PermissionError(13, "Acceso denegado", str(self))
+        return original_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_text_con_error)
+    monkeypatch.setattr(client, "sign_tra", _fail_if_wsaa_called)
+    monkeypatch.setattr(client, "call_login_cms", _fail_if_wsaa_called)
+
+    with pytest.raises(WSAACacheError):
+        client.get_ta("wscpe")
+
+
+def test_missing_cache_dir_raises_without_calling_wsaa(client, monkeypatch):
+    # El directorio de cache se crea al inicializar: si desaparece, el disco no esta disponible.
+    shutil.rmtree(client.cache_dir)
+    monkeypatch.setattr(client, "sign_tra", _fail_if_wsaa_called)
+    monkeypatch.setattr(client, "call_login_cms", _fail_if_wsaa_called)
+
+    with pytest.raises(WSAACacheError):
+        client.get_ta("wscpe")
+
+
+def test_missing_or_corrupt_cache_file_requests_new_ta(client):
+    assert client._load_cached_ta("wscpe") is None
+
+    client._get_cache_path("wscpe").write_text('{"token": "tok", "sign"', encoding="utf-8")
+    assert client._load_cached_ta("wscpe") is None

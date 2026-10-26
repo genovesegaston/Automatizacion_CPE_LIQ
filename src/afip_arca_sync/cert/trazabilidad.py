@@ -7,7 +7,8 @@ documento quede afuera:
   estan en CP (o que no informan CTG).
 - RETIRO_TRANSFERENCIA_SIN_DEPOSITO: retiros/transferencias cuyo deposito de
   origen no esta en CERT.
-- LPG_SIN_CERTIFICADO: liquidaciones que no referencian ningun certificado.
+- LPG_SIN_CERTIFICADO: liquidaciones que no referencian ningun certificado
+  (sin contar las anuladas).
 
 Las columnas con sufijo `_CERT` son del certificado completo (se repiten en
 cada CTG del mismo certificado); las `_CTG` son de esa carta de porte.
@@ -31,7 +32,7 @@ from afip_arca_sync.cert.diccionarios import (
     formatear_campania,
     traducir,
 )
-from afip_arca_sync.cert.discovery import parse_fecha, to_float
+from afip_arca_sync.cert.discovery import es_liquidacion_anulada, parse_fecha, to_float
 from afip_arca_sync.cert.lector import build_liquidaciones_index, nombre_planta
 from afip_arca_sync.common.text_utils import normalize_key, normalize_text
 from afip_arca_sync.cpe.lector import (
@@ -285,6 +286,8 @@ def _filas_lpg_sin_certificado(ctx: _Contexto, lpg_rows: List[Dict[str, Any]]) -
     for row in lpg_rows:
         coe = normalize_key(row.get("COE"))
         if not coe or coe in coes_con_cert or normalize_text(row.get("TIPO_LIQUIDACION")).upper().endswith("AJUSTE"):
+            continue
+        if es_liquidacion_anulada(row):
             continue
 
         cod_grano = normalize_key(row.get("GRANO"))

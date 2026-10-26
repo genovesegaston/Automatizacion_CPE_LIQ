@@ -18,6 +18,12 @@ class FakeWslpgClient:
     def __init__(self):
         self.consultados = []
         self.busquedas = []
+        self.campanias = [2425]
+        self.saldos_por_grano = {23: [
+            {"coe": int(fx.COE_DEPOSITO), "kilosDisponibles": 5000},
+            {"coe": int(fx.COE_PREEXISTENTE), "kilosDisponibles": 8000},
+        ]}
+        self.granos = [{"codigo": 23, "descripcion": "SOJA"}, {"codigo": 15, "descripcion": "TRIGO PAN"}]
         self.certs = {
             fx.COE_DEPOSITO: fx.raw_deposito(),
             fx.COE_PREEXISTENTE: fx.raw_preexistente(),
@@ -26,20 +32,17 @@ class FakeWslpgClient:
         }
 
     def consultar_campanias(self):
-        return {"campanias": {"codigoDescripcion": [{"codigo": 2425, "descripcion": "2024/2025"}]}}
+        return {"campanias": {"codigoDescripcion": [
+            {"codigo": code, "descripcion": f"20{str(code)[:2]}/20{str(code)[2:]}"} for code in self.campanias
+        ]}}
 
     def consultar_tipos_grano(self):
-        return {"granos": {"codigoDescripcion": [
-            {"codigo": 23, "descripcion": "SOJA"}, {"codigo": 15, "descripcion": "TRIGO PAN"},
-        ]}}
+        return {"granos": {"codigoDescripcion": list(self.granos)}}
 
     def buscar_cert_con_saldo_disponible(self, cod_grano, campania, **kwargs):
         self.busquedas.append((cod_grano, campania))
-        if cod_grano == 23:
-            return {"certificado": [
-                {"coe": int(fx.COE_DEPOSITO), "kilosDisponibles": 5000},
-                {"coe": int(fx.COE_PREEXISTENTE), "kilosDisponibles": 8000},
-            ]}
+        if cod_grano in self.saldos_por_grano:
+            return {"certificado": list(self.saldos_por_grano[cod_grano])}
         return {"errores": {"error": [{"codigo": "2001", "descripcion": "No se encontraron certificados"}]}}
 
     def consultar_cert_por_coe(self, coe, pdf="N"):
@@ -198,3 +201,105 @@ def test_sync_dic_codigos_keeps_user_rows(env, monkeypatch):
     assert rows[("TIPO_CERTIFICADO", "P")]["DESCRIPCION"] == "Deposito"
     assert rows[("CAMPANIA", "2425")]["FUENTE"] == "WSLPG"
     assert rows[("GRANO_WSLPG", "23")]["DESCRIPCION"] == "SOJA"
+
+
+def _cert_row(**values):
+    row = {column: "" for column in CERT_COLUMNS}
+    row.update(values)
+    return [row[column] for column in CERT_COLUMNS]
+
+
+def test_sync_cert_auto_default_barre_ultimas_campanias_y_las_de_cert_y_cp(env):
+    fake_sheets, fake_ws = env
+    fake_ws.campanias = [1718, 1819, 1920, 2021, 2122, 2223, 2324, 2425, 2526, 2627]
+    fake_sheets.seed("CERT", list(CERT_COLUMNS), [
+        _cert_row(COE=fx.COE_TRANSFERENCIA, TIPO_CERTIFICADO="T", ESTADO="AC", CAMPANIA="1920"),
+    ])
+
+    cert_steps.run_sync_cert_auto(_profile())
+
+    # Ultimas 6 campanias de WSLPG + 1920 (CERT) + 2425 (CP), sin depender de la CP mas antigua.
+    assert sorted({campania for _, campania in fake_ws.busquedas}) == [1920, 2122, 2223, 2324, 2425, 2526, 2627]
+    inicio = next(log for log in fake_sheets.logs if log["estado"] == "INICIANDO")
+    assert "ULTIMAS_6_CAMPANIAS_WSLPG" in inicio["mensaje"] and "CERT=[1920]" in inicio["mensaje"]
+
+
+def test_sync_cert_auto_fecha_desde_explicita_override(env):
+    fake_sheets, fake_ws = env
+    fake_ws.campanias = [1718, 1819, 1920, 2021, 2122, 2223, 2324, 2425, 2526, 2627]
+
+    cert_steps.run_sync_cert_auto(_profile(), fecha_desde="01/01/2022")
+
+    assert sorted({campania for _, campania in fake_ws.busquedas}) == [2021, 2122, 2223, 2324, 2425, 2526, 2627]
+    inicio = next(log for log in fake_sheets.logs if log["estado"] == "INICIANDO")
+    assert "FECHA_DESDE=2022-01-01 (PARAMETRO_FECHA_DESDE)" in inicio["mensaje"]
+
+
+def test_sync_cert_auto_no_reconsulta_certificados_con_el_mismo_saldo(env):
+    fake_sheets, fake_ws = env
+    fake_ws.saldos_por_grano[23].append({"coe": int(fx.COE_TRANSFERENCIA), "kilosDisponibles": "1000.00"})
+    fake_sheets.seed("CERT", list(CERT_COLUMNS), [
+        # Mismo saldo que la busqueda: no se consulta (aunque tambien figure en LPG).
+        _cert_row(COE=fx.COE_DEPOSITO, TIPO_CERTIFICADO="P", ESTADO="AC", KILOS_DISPONIBLES=5000, COD_GRADO="G2"),
+        # Saldo distinto: se consulta.
+        _cert_row(COE=fx.COE_PREEXISTENTE, TIPO_CERTIFICADO="E", ESTADO="AC", KILOS_DISPONIBLES=7000),
+        # Mismo saldo, pero su deposito de origen no esta en CERT: se sigue la cadena.
+        _cert_row(COE=fx.COE_TRANSFERENCIA, TIPO_CERTIFICADO="T", ESTADO="AC", KILOS_DISPONIBLES=1000,
+                  COE_CERT_DEPOSITO_ORIGEN=fx.COE_DEPOSITO_SIN_CP, FUENTE_DESCUBRIMIENTO="SALDO"),
+    ])
+
+    cert_steps.run_sync_cert_auto(_profile())
+
+    assert sorted(fake_ws.consultados) == sorted([fx.COE_PREEXISTENTE, fx.COE_DEPOSITO_SIN_CP, COE_NO_AUTORIZADO])
+    cert = {row["COE"]: row for row in _rows(fake_sheets, "CERT")}
+    assert cert[fx.COE_DEPOSITO_SIN_CP]["FUENTE_DESCUBRIMIENTO"] == "ENCADENADO"
+    assert cert[fx.COE_PREEXISTENTE]["KILOS_DISPONIBLES"] == "8000.00"
+    resumen = next(log for log in fake_sheets.logs if log["modulo"] == "SYNC_CERT_AUTO" and log["estado"] != "INICIANDO")
+    assert "sin cambios de saldo (no consultados)=2" in resumen["mensaje"]
+
+
+def test_sync_cert_auto_sin_cambios_no_consulta_ningun_coe(env):
+    fake_sheets, fake_ws = env
+    fake_sheets.seed("LPG", ["COE", "RAW_JSON"], [])
+    fake_sheets.seed("CERT", list(CERT_COLUMNS), [
+        _cert_row(COE=fx.COE_DEPOSITO, TIPO_CERTIFICADO="P", ESTADO="AC", KILOS_DISPONIBLES=5000, COD_GRADO="G2"),
+        _cert_row(COE=fx.COE_PREEXISTENTE, TIPO_CERTIFICADO="E", ESTADO="AC", KILOS_DISPONIBLES=8000),
+    ])
+
+    assert cert_steps.run_sync_cert_auto(_profile()) is None
+
+    assert fake_ws.consultados == []
+    assert fake_sheets.logs[-1]["estado"] == "OK"
+    assert "no consultados)=2" in fake_sheets.logs[-1]["mensaje"]
+
+
+def test_vistas_y_diccionarios_dejan_fila_en_log(env):
+    fake_sheets, _ = env
+    profile = _profile()
+
+    cert_steps.run_sync_dic_codigos(profile)
+    cert_steps.run_update_cert_lector(profile)
+
+    logs = {log["modulo"]: log for log in fake_sheets.logs}
+    # El fake no implementa las tablas de tipos de certificado ni de grados.
+    assert logs["SYNC_DIC_CODIGOS"]["estado"] == "OK_CON_ERRORES"
+    assert "TIPO_CERT_DEPOSITO" in logs["SYNC_DIC_CODIGOS"]["mensaje"] and logs["SYNC_DIC_CODIGOS"]["errores"] == 2
+    assert logs["UPDATE_CERT_LECTOR"]["estado"] == "OK"
+
+
+def test_inspect_cert_raw_compara_granos_sin_tildes_ni_puntuacion(env, isolated_home):
+    fake_sheets, fake_ws = env
+    fake_ws.granos = [
+        {"codigo": 2, "descripcion": "MAIZ"},
+        {"codigo": 30, "descripcion": "COLZA  00    CANOLA"},
+        {"codigo": 23, "descripcion": "SOJA"},
+    ]
+    fake_sheets.seed("dic_granos", ["COD_GRANO", "NOMBRE_GRANO"], [
+        ["2", "Maíz"], ["30", "Colza 00 / Canola"], ["23", "Girasol"],
+    ])
+
+    path = cert_steps.run_inspect_cert_raw(_profile(), limit=1)
+
+    assert "diferencias=1" in path.read_text(encoding="utf-8")
+    assert "23: WSLPG='SOJA' vs dic_granos='Girasol'" in path.read_text(encoding="utf-8")
+    assert "diferencias de granos=1" in fake_sheets.logs[-1]["mensaje"]

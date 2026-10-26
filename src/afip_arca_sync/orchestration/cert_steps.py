@@ -14,7 +14,7 @@ from __future__ import annotations
 import json
 import logging
 import time
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -41,7 +41,8 @@ from afip_arca_sync.cert.normalizers import (
     normalize_cert_ctgs,
 )
 from afip_arca_sync.cert.trazabilidad import TRAZABILIDAD_COLUMNS, build_trazabilidad_rows
-from afip_arca_sync.common.text_utils import normalize_key, remove_heavy_fields
+from afip_arca_sync.common.text_utils import normalize_comparable, normalize_key, remove_heavy_fields
+from afip_arca_sync.config import defaults
 from afip_arca_sync.config.profile import Profile
 from afip_arca_sync.cpe.lector import build_localidades_index
 from afip_arca_sync.sheets.client import build_sheets_client
@@ -51,10 +52,6 @@ logger = logging.getLogger(__name__)
 
 # Pausa entre consultas a WSLPG para no saturar AFIP (igual criterio que padron).
 PAUSA_ENTRE_CONSULTAS_SEGUNDOS = 0.2
-
-# Si no hay Cartas de Porte para tomar la fecha mas antigua, se barre este
-# periodo hacia atras.
-DIAS_ATRAS_SIN_CP = 365
 
 
 # -- helpers de hojas ---------------------------------------------------------
@@ -235,18 +232,42 @@ def run_sync_cert_coe(profile: Profile, coes: List[int]) -> SyncResult | None:
     return result
 
 
-def _resolver_fecha_desde(profile: Profile, cp_rows: List[Dict[str, Any]], fecha_desde: Optional[str]) -> tuple:
+def _resolver_campanias(
+    profile: Profile, wslpg, cp_rows: List[Dict[str, Any]], cert_rows: List[Dict[str, Any]], fecha_desde: Optional[str]
+) -> tuple:
+    """Campanias a barrer en la busqueda por saldo y el criterio usado (para el LOG).
+
+    - Con fecha desde explicita (`--fecha-desde` o `cert_fecha_desde` del
+      perfil): las campanias desde esa fecha (ver discovery.select_campanias).
+    - Si no: las ultimas `cert_campanias_atras` campanias (de campaniasConsultar
+      o, si falla, por anio) mas las que ya figuran en CERT y en CP.
+    """
+
+    try:
+        campanias_ws = [item["codigo"] for item in discovery.codigos_from_response(wslpg.consultar_campanias())]
+    except Exception as exc:  # noqa: BLE001 - se generan desde los anios calendario
+        logger.warning("No se pudo consultar campaniasConsultar en WSLPG: %s", exc)
+        campanias_ws = []
+
     valor = fecha_desde or profile.sync_params.get("cert_fecha_desde") or ""
     fecha = discovery.parse_fecha(valor) if valor else None
 
     if fecha:
-        return fecha, "PARAMETRO_CERT_FECHA_DESDE"
+        origen = "PARAMETRO_FECHA_DESDE" if fecha_desde else "PARAMETRO_CERT_FECHA_DESDE"
+        return discovery.select_campanias(fecha, campanias_ws), f"FECHA_DESDE={fecha.isoformat()} ({origen})"
 
-    fecha = discovery.oldest_cp_date(cp_rows)
-    if fecha:
-        return fecha, "CP_MAS_ANTIGUA"
+    if valor:
+        logger.warning("Fecha desde invalida para certificados: %r. Se usan las ultimas campanias.", valor)
 
-    return date.today() - timedelta(days=DIAS_ATRAS_SIN_CP), f"SIN_CP_ULTIMOS_{DIAS_ATRAS_SIN_CP}_DIAS"
+    atras = int(profile.sync_params.get("cert_campanias_atras", defaults.DEFAULT_SYNC_PARAMS["cert_campanias_atras"]))
+    recientes = discovery.campanias_recientes(campanias_ws, atras)
+    de_cert = discovery.campanias_from_rows(cert_rows, ["CAMPANIA"])
+    de_cp = discovery.campanias_from_rows(cp_rows, ["COSECHA"])
+
+    campanias = sorted(set(recientes) | set(de_cert) | set(de_cp), key=discovery.campania_start_year)
+    fuente_recientes = "WSLPG" if campanias_ws else "POR_ANIO"
+    criterio = f"ULTIMAS_{atras}_CAMPANIAS_{fuente_recientes}={recientes} + CERT={de_cert} + CP={de_cp}"
+    return campanias, criterio
 
 
 def _resolver_granos(profile: Profile, wslpg, sheets, cp_rows, granos: Optional[List[str]]) -> tuple:
@@ -277,11 +298,13 @@ def run_sync_cert_auto(
     """Descubre y sincroniza TODOS los certificados disponibles del depositante.
 
     Flujo:
-    1. Fecha desde = parametro `cert_fecha_desde` o fecha de la CP mas antigua
-       de la hoja CP; con ella se eligen las campanias a barrer.
-    2. Descubrimiento (ver cert/discovery): COE desde LPG, busqueda por saldo
-       (todos los granos x campanias, sin filtrar por CTG), y certificados ya
-       guardados que siguen activos con saldo.
+    1. Campanias a barrer: desde `fecha_desde` / `cert_fecha_desde` si se
+       indica; si no, las ultimas `cert_campanias_atras` campanias mas las que
+       figuran en CERT y en CP (ver `_resolver_campanias`).
+    2. Descubrimiento (ver cert/discovery): COE nuevos desde LPG y desde la
+       busqueda por saldo (todos los granos x campanias, sin filtrar por CTG),
+       y certificados ya guardados que siguen activos con saldo. Los ya
+       guardados que la busqueda informa con el mismo saldo no se consultan.
     3. cgConsultarXCoe por cada COE, siguiendo retiro/transferencia -> deposito.
     4. Sincroniza CERT (clave COE), CERT_CTG (clave COE-CTG) y dic_plantas.
     5. Deja traza en LOG: inicio, resumen de consultas y resultado por hoja.
@@ -296,32 +319,22 @@ def run_sync_cert_auto(
     lpg_rows = _read_optional(sheets, profile, "lpg")
     cert_rows = _read_optional(sheets, profile, "cert")
 
-    fecha, criterio_fecha = _resolver_fecha_desde(profile, cp_rows, fecha_desde)
-
     wslpg = build_wslpg_client(profile)
 
-    try:
-        campanias_ws = [item["codigo"] for item in discovery.codigos_from_response(wslpg.consultar_campanias())]
-    except Exception as exc:  # noqa: BLE001 - se generan desde los anios calendario
-        logger.warning("No se pudo consultar campaniasConsultar en WSLPG: %s", exc)
-        campanias_ws = []
-
-    campanias = discovery.select_campanias(fecha, campanias_ws)
+    campanias, criterio_campanias = _resolver_campanias(profile, wslpg, cp_rows, cert_rows, fecha_desde)
     codigos_grano, criterio_granos = _resolver_granos(profile, wslpg, sheets, cp_rows, granos)
 
     _write_log(
         sheets, profile, "SYNC_CERT_AUTO", "INICIANDO",
-        f"Fecha desde={fecha.isoformat()} ({criterio_fecha}). Campanias={campanias}. "
+        f"Campanias={campanias} ({criterio_campanias}). "
         f"Granos={len(codigos_grano)} ({criterio_granos}). Certificados ya en CERT={len(cert_rows)}. "
         f"Tope de consultas={max_consultas}. Hoja destino={profile.sheet_target.upper()}.",
     )
 
     # -- descubrimiento ---------------------------------------------------
-    fuentes: Dict[str, str] = {}
-
-    for coe in discovery.cert_coes_from_lpg(lpg_rows):
-        fuentes.setdefault(coe, discovery.FUENTE_LPG)
-    coes_lpg = len(fuentes)
+    cert_by_coe = {normalize_key(row.get("COE")): row for row in cert_rows if normalize_key(row.get("COE"))}
+    # COE -> kilosDisponibles que informa la busqueda por saldo.
+    saldos: Dict[str, Any] = {}
 
     busquedas_ok = busquedas_sin_datos = busquedas_error = 0
     for cod_grano in codigos_grano:
@@ -348,21 +361,55 @@ def run_sync_cert_auto(
                     )
 
             for cert in certificados:
-                fuentes.setdefault(normalize_key(cert.get("coe")), discovery.FUENTE_SALDO)
+                saldos[normalize_key(cert.get("coe"))] = cert.get("kilosDisponibles")
 
-    coes_saldo = len(fuentes) - coes_lpg
+    # Nuevos (no estan en CERT): se consultan siempre.
+    fuentes: Dict[str, str] = {}
+    for coe in discovery.cert_coes_from_lpg(lpg_rows):
+        if coe not in cert_by_coe:
+            fuentes.setdefault(coe, discovery.FUENTE_LPG)
+    for coe in saldos:
+        if coe not in cert_by_coe:
+            fuentes.setdefault(coe, discovery.FUENTE_SALDO)
 
-    for coe in discovery.existing_coes_to_refresh(cert_rows):
-        fuentes.setdefault(coe, discovery.FUENTE_EXISTENTE)
+    # Ya guardados: activos con saldo o que aparecen en la busqueda por saldo,
+    # salvo los que la busqueda informa con el mismo saldo que CERT.
+    sin_cambios = discovery.coes_con_saldo_sin_cambios(cert_rows, saldos)
+    for coe in sorted(set(discovery.existing_coes_to_refresh(cert_rows)) | (set(saldos) & set(cert_by_coe))):
+        if coe not in sin_cambios:
+            fuentes.setdefault(coe, discovery.FUENTE_EXISTENTE)
+
+    # Los que no se consultan no siguen la cadena en `_consultar_certificados`:
+    # si su deposito de origen todavia no esta en CERT, se consulta igual.
+    for coe in sin_cambios:
+        origen = normalize_key(cert_by_coe[coe].get("COE_CERT_DEPOSITO_ORIGEN"))
+        if origen and origen not in cert_by_coe:
+            fuentes.setdefault(origen, discovery.FUENTE_ENCADENADO)
+
+    def contar(fuente: str) -> int:
+        return sum(1 for f in fuentes.values() if f == fuente)
+
+    coes_lpg = contar(discovery.FUENTE_LPG)
+    coes_saldo = contar(discovery.FUENTE_SALDO)
+    coes_existentes = contar(discovery.FUENTE_EXISTENTE)
 
     # Primero los nuevos (no estan en CERT), despues los que se refrescan.
-    existentes = {normalize_key(row.get("COE")) for row in cert_rows}
-    coes = sorted(fuentes, key=lambda coe: (coe in existentes, coe))
+    coes = sorted(fuentes, key=lambda coe: (coe in cert_by_coe, coe))
 
     logger.info(
-        "Certificados a consultar: %s (LPG=%s, SALDO=%s, EXISTENTES=%s).",
-        len(coes), coes_lpg, coes_saldo, len(coes) - coes_lpg - coes_saldo,
+        "Certificados a consultar: %s (nuevos LPG=%s, nuevos SALDO=%s, EXISTENTES=%s). Sin cambios de saldo=%s.",
+        len(coes), coes_lpg, coes_saldo, coes_existentes, len(sin_cambios),
     )
+
+    if not coes and sin_cambios:
+        _write_log(
+            sheets, profile, "SYNC_CERT_AUTO", "OK",
+            f"Sin certificados nuevos ni cambios de saldo. Sin cambios de saldo (no consultados)={len(sin_cambios)}. "
+            f"Busquedas por saldo: con datos={busquedas_ok}, sin datos={busquedas_sin_datos}, "
+            f"con error={busquedas_error}.",
+            errores=busquedas_error,
+        )
+        return None
 
     if not coes:
         _write_log(
@@ -384,9 +431,9 @@ def run_sync_cert_auto(
     _write_log(
         sheets, profile, "SYNC_CERT_AUTO", estado_resumen,
         f"Consultas cgConsultarXCoe={resultado['consultas']}. Certificados obtenidos={len(resultado['respuestas'])}. "
-        f"Descubiertos: LPG={coes_lpg}, SALDO={coes_saldo}, "
-        f"ENCADENADOS={sum(1 for f in fuentes.values() if f == discovery.FUENTE_ENCADENADO)}, "
-        f"EXISTENTES={len(coes) - coes_lpg - coes_saldo}. "
+        f"Nuevos: LPG={coes_lpg}, SALDO={coes_saldo}. "
+        f"ENCADENADOS={contar(discovery.FUENTE_ENCADENADO)}, EXISTENTES={coes_existentes}, "
+        f"sin cambios de saldo (no consultados)={len(sin_cambios)}. "
         f"Busquedas por saldo: con datos={busquedas_ok}, sin datos={busquedas_sin_datos}, con error={busquedas_error}. "
         f"Pendientes por tope={len(resultado['pendientes'])}. "
         f"COE con error={json.dumps(resultado['errores'][:50], ensure_ascii=False)}",
@@ -406,12 +453,14 @@ def run_sync_dic_codigos(profile: Profile) -> None:
     """Sincroniza dic_codigos: tablas fijas + tablas WSLPG, sin pisar filas FUENTE=USUARIO."""
 
     nuevas = static_codigos_rows()
+    tablas_con_error: List[str] = []
 
     try:
         wslpg = build_wslpg_client(profile)
     except Exception as exc:  # noqa: BLE001 - las tablas fijas alcanzan para traducir
         logger.warning("No se pudo inicializar WSLPG; se cargan solo tablas fijas: %s", exc)
         wslpg = None
+        tablas_con_error = list(TABLAS_WSLPG)
 
     if wslpg is not None:
         for tabla, metodo in TABLAS_WSLPG.items():
@@ -420,6 +469,7 @@ def run_sync_dic_codigos(profile: Profile) -> None:
                 logger.info("Tabla %s: %s codigos desde WSLPG.", tabla, len(filas))
                 nuevas.extend(filas)
             except Exception as exc:  # noqa: BLE001
+                tablas_con_error.append(tabla)
                 logger.warning("No se pudo sincronizar la tabla %s desde WSLPG: %s", tabla, exc)
 
     sheets = build_sheets_client(profile)
@@ -430,6 +480,12 @@ def run_sync_dic_codigos(profile: Profile) -> None:
         sheet_name=profile.sheet_name("dic_codigos"),
         headers=DIC_CODIGOS_COLUMNS,
         rows=filas,
+    )
+
+    _write_log(
+        sheets, profile, "SYNC_DIC_CODIGOS", "OK_CON_ERRORES" if tablas_con_error else "OK",
+        f"Filas={len(filas)}. Tablas WSLPG sin sincronizar={tablas_con_error}.",
+        errores=len(tablas_con_error),
     )
     logger.info("Hoja dic_codigos actualizada. Filas=%s", len(filas))
 
@@ -454,6 +510,8 @@ def run_update_cert_lector(profile: Profile) -> None:
     )
 
     sheets.replace_sheet_values(sheet_name=profile.sheet_name("cert_lector"), headers=CERT_LECTOR_COLUMNS, rows=rows)
+
+    _write_log(sheets, profile, "UPDATE_CERT_LECTOR", "OK", f"Certificados en CERT={len(cert_rows)}. Filas={len(rows)}.")
     logger.info("Hoja CERT_LECTOR actualizada. Filas=%s", len(rows))
 
 
@@ -542,7 +600,8 @@ def run_inspect_cert_raw(profile: Profile, limit: int = 3) -> Path:
             for r in _read_optional(sheets, profile, "dic_granos")
         }
         for codigo, nombre in sorted(granos_ws.items()):
-            if codigo in granos_cpe and granos_cpe[codigo].upper() != nombre.upper():
+            # Sin tildes, mayusculas ni puntuacion: "MAIZ" == "Maíz".
+            if codigo in granos_cpe and normalize_comparable(granos_cpe[codigo]) != normalize_comparable(nombre):
                 diferencias.append(f"{codigo}: WSLPG={nombre!r} vs dic_granos={granos_cpe[codigo]!r}")
         lines.append("=" * 100)
         lines.append(f"c) Granos WSLPG={len(granos_ws)} | dic_granos={len(granos_cpe)} | diferencias={len(diferencias)}")

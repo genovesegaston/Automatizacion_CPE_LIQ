@@ -8,6 +8,8 @@ padron_cuit.py. Se consolidan aqui en una unica version.
 from __future__ import annotations
 
 import json
+import re
+import unicodedata
 from datetime import datetime
 from typing import Any, Dict, List
 
@@ -37,6 +39,18 @@ def normalize_text(value: Any) -> str:
         return ""
 
     return str(value).strip()
+
+
+def normalize_comparable(value: Any) -> str:
+    """Texto apto para comparar nombres/estados escritos de distinta forma.
+
+    Sin tildes, en mayusculas y con espacios/puntuacion colapsados a un solo
+    espacio: "Maíz" -> "MAIZ", "Colza 00 / Canola" -> "COLZA 00 CANOLA".
+    """
+
+    text = unicodedata.normalize("NFKD", normalize_text(value))
+    text = "".join(ch for ch in text if not unicodedata.combining(ch))
+    return re.sub(r"[\W_]+", " ", text.upper()).strip()
 
 
 def normalize_number(value: Any) -> str:

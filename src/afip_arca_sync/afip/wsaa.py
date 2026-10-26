@@ -36,6 +36,15 @@ from zeep.exceptions import Fault
 logger = logging.getLogger(__name__)
 
 
+class WSAACacheError(RuntimeError):
+    """El TA cacheado no se pudo leer por un error de disco (no porque no exista).
+
+    En ese caso no se pide un TA nuevo: WSAA lo rechaza mientras haya uno
+    vigente ("ya posee un TA valido") y otro proceso puede estar usando el
+    mismo certificado.
+    """
+
+
 @dataclass
 class TicketAcceso:
     token: str
@@ -202,14 +211,34 @@ class WSAAClient:
         return self.cache_dir / f"wsaa_ta_{self.environment}_{safe_service}.json"
 
     def _load_cached_ta(self, service: str) -> Optional[TicketAcceso]:
-        """Reutiliza el TA cacheado si es del mismo ambiente/servicio y no vence en <5 min."""
+        """Reutiliza el TA cacheado si es del mismo ambiente/servicio y no vence en <5 min.
+
+        Si el archivo no existe devuelve None (se pide un TA nuevo). Si existe
+        pero no se puede leer (error de E/S, permisos, disco desconectado)
+        lanza WSAACacheError en lugar de pedir otro TA.
+        """
 
         cache_path = self._get_cache_path(service)
-        if not cache_path.exists():
-            return None
 
         try:
-            data = json.loads(cache_path.read_text(encoding="utf-8"))
+            text = cache_path.read_text(encoding="utf-8")
+        except FileNotFoundError as exc:
+            # El directorio de cache se crea al inicializar el cliente: si ya
+            # no esta, el problema es el disco, no la falta de TA.
+            if self.cache_dir.is_dir():
+                return None
+            raise WSAACacheError(
+                f"No se encuentra el directorio de cache de TA ({self.cache_dir}). "
+                f"No se pide un TA nuevo. Detalle: {exc}"
+            ) from exc
+        except OSError as exc:
+            raise WSAACacheError(
+                f"No se pudo leer el TA cacheado ({cache_path}). No se pide un TA nuevo "
+                f"para no invalidar el vigente. Detalle: {exc}"
+            ) from exc
+
+        try:
+            data = json.loads(text)
 
             if data.get("environment") != self.environment or data.get("service") != service:
                 return None

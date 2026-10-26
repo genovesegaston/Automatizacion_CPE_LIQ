@@ -140,20 +140,21 @@ def get_errores(raw: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 
 def get_ctg_items(raw: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """CTG/CPE y cartas de porte ferroviarias incluidas en un certificado de deposito."""
+    """CTG/CPE y cartas de porte ferroviarias incluidas en un certificado de deposito.
+
+    Se ordenan por numero: AFIP devuelve `primaria.ctg` en distinto orden en
+    cada consulta y, sin ordenar, la columna CTGS cambiaria sin cambios reales.
+    """
 
     primaria = _as_dict(raw.get("primaria"))
-    items: List[Dict[str, Any]] = []
+    ctgs = [{**ctg, "_tipo": "CTG"} for ctg in _as_list(primaria.get("ctg")) if isinstance(ctg, dict)]
+    cartas = [
+        {**carta, "_tipo": "FERROVIARIA"}
+        for carta in _as_list(primaria.get("cartaPorteFerroviaria"))
+        if isinstance(carta, dict)
+    ]
 
-    for ctg in _as_list(primaria.get("ctg")):
-        if isinstance(ctg, dict):
-            items.append({**ctg, "_tipo": "CTG"})
-
-    for carta in _as_list(primaria.get("cartaPorteFerroviaria")):
-        if isinstance(carta, dict):
-            items.append({**carta, "_tipo": "FERROVIARIA"})
-
-    return items
+    return sorted(ctgs, key=_ctg_sort_key) + sorted(cartas, key=_ctg_sort_key)
 
 
 def get_coe(raw: Dict[str, Any]) -> str:
@@ -167,6 +168,13 @@ def get_coe_deposito_origen(raw: Dict[str, Any]) -> str:
 
 def _ctg_number(item: Dict[str, Any]) -> str:
     return normalize_key(first_available(item, ["nroCTG", "nroCtg", "nroCartaPorte", "nroCartaDePorte"]))
+
+
+def _ctg_sort_key(item: Dict[str, Any]) -> tuple:
+    """Orden numerico de CTG/cartas de porte; los numeros no numericos van al final."""
+
+    nro = _ctg_number(item)
+    return (0, int(nro), "") if nro.isdigit() else (1, 0, nro)
 
 
 def _compact_raw_json(raw: Dict[str, Any]) -> str:

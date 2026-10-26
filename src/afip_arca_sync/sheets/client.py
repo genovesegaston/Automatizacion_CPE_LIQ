@@ -39,17 +39,19 @@ class GoogleSheetsClient:
         self.sheet_id = sheet_id
 
     # -- operaciones basicas ------------------------------------------------
-    def read_range(self, range_name: str, unformatted: bool = False) -> List[List[Any]]:
+    def read_range(self, range_name: str, unformatted: bool = False, serial_dates: bool = False) -> List[List[Any]]:
         """Lee un rango de celdas, ej. "CP!A1:C10".
 
         Con `unformatted=True` los numeros llegan como numeros (sin separadores
         de miles del locale de la hoja) y las fechas como texto formateado.
+        Con `serial_dates=True` (junto con `unformatted`) las fechas llegan
+        como numero de serie (dias desde 30/12/1899, la hora como fraccion).
         """
 
         request: Dict[str, Any] = {"spreadsheetId": self.sheet_id, "range": range_name}
         if unformatted:
             request["valueRenderOption"] = "UNFORMATTED_VALUE"
-            request["dateTimeRenderOption"] = "FORMATTED_STRING"
+            request["dateTimeRenderOption"] = "SERIAL_NUMBER" if serial_dates else "FORMATTED_STRING"
 
         result = self.service.spreadsheets().values().get(**request).execute()
         return result.get("values", [])
@@ -171,12 +173,54 @@ class GoogleSheetsClient:
         last_col = self._column_letter(len(headers))
         self.write_range(f"{sheet_name}!A1:{last_col}1", [headers])
 
-    def _get_sheet_id_by_name(self, sheet_name: str) -> int:
-        for sheet in self.get_spreadsheet_metadata().get("sheets", []):
-            properties = sheet.get("properties", {})
+    def _get_sheet_properties(self, sheet_name: str) -> Dict[str, Any]:
+        """Propiedades de la hoja: titulo exacto o, si no hay, igual sin mayusculas/espacios
+        (mismo criterio que `ensure_sheet_exists`)."""
+
+        all_properties = [sheet.get("properties", {}) for sheet in self.get_spreadsheet_metadata().get("sheets", [])]
+        target = str(sheet_name).strip().lower()
+
+        for properties in all_properties:
             if properties.get("title") == sheet_name:
-                return properties.get("sheetId")
+                return properties
+        for properties in all_properties:
+            if str(properties.get("title", "")).strip().lower() == target:
+                return properties
         raise ValueError(f"No se encontro la hoja: {sheet_name}")
+
+    def _get_sheet_id_by_name(self, sheet_name: str) -> int:
+        return self._get_sheet_properties(sheet_name).get("sheetId")
+
+    def ensure_grid_size(self, sheet_name: str, min_rows: int, min_cols: int) -> None:
+        """Agranda la grilla de la hoja hasta `min_rows` x `min_cols` (nunca la achica).
+
+        Una escritura (values.update) que arranca fuera de la grilla falla con
+        "exceeds grid limits": por ejemplo escribir desde A1001 en una hoja
+        recien creada, que Google crea con 1000 filas x 26 columnas.
+        """
+
+        properties = self._get_sheet_properties(sheet_name)
+        grid = properties.get("gridProperties", {})
+        row_count = int(grid.get("rowCount", 0))
+        column_count = int(grid.get("columnCount", 0))
+
+        if row_count >= min_rows and column_count >= min_cols:
+            return
+
+        new_grid = {"rowCount": max(row_count, min_rows), "columnCount": max(column_count, min_cols)}
+        body = {
+            "requests": [{
+                "updateSheetProperties": {
+                    "properties": {"sheetId": properties.get("sheetId"), "gridProperties": new_grid},
+                    "fields": "gridProperties.rowCount,gridProperties.columnCount",
+                }
+            }]
+        }
+        self.service.spreadsheets().batchUpdate(spreadsheetId=self.sheet_id, body=body).execute()
+        logger.info(
+            "Grilla de la hoja %s ampliada de %sx%s a %sx%s (filas x columnas).",
+            sheet_name, row_count, column_count, new_grid["rowCount"], new_grid["columnCount"],
+        )
 
     def freeze_header_row(self, sheet_name: str) -> None:
         sheet_id = self._get_sheet_id_by_name(sheet_name)

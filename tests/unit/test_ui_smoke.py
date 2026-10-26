@@ -82,6 +82,7 @@ def test_main_window_saves_test_sheet_and_cert_params(qapp, isolated_home):
 
     window.sync_params_view.cert_fecha_desde_edit.setText("01/03/2025")
     window.sync_params_view.cert_granos_edit.setText("23, 15")
+    window.sync_params_view.cert_campanias_atras_spin.setValue(8)
     window.sync_params_view.cert_max_consultas_spin.setValue(500)
 
     sheets_view.apply_to_profile(window.current_profile)
@@ -93,6 +94,7 @@ def test_main_window_saves_test_sheet_and_cert_params(qapp, isolated_home):
     assert reloaded.sheet_target == "test"
     assert reloaded.sync_params["cert_fecha_desde"] == "01/03/2025"
     assert reloaded.sync_params["cert_granos"] == ["23", "15"]
+    assert reloaded.sync_params["cert_campanias_atras"] == 8
     assert reloaded.sync_params["cert_max_consultas"] == 500
 
     window.run_view.set_profile(reloaded)
