@@ -1,0 +1,123 @@
+{
+  "liq2024_filas": 916,
+  "liq2024_coe_repetidos": 4,
+  "lpg_total": 579,
+  "lpg_por_tipo": {
+    "LPG": 480,
+    "LPG_AJUSTE": 99
+  },
+  "lpg_coe_duplicados": 0,
+  "lpg_con_nro_arca": 43,
+  "lpg_en_liq2024": 462,
+  "lpg_en_liq2024_con_contrato": 323,
+  "lpg_escanje": {
+    "N": 377,
+    "(vacio)": 18,
+    "T": 85
+  },
+  "niveles_actual": {
+    "C": 175,
+    "B": 227,
+    "AJ": 95,
+    "A": 82
+  },
+  "metodos_actual": {
+    "C|SIN_CANDIDATOS": 146,
+    "B|HISTORICO_LIQ2024": 227,
+    "AJ|AJUSTE": 95,
+    "C|MULTIPLES_CANDIDATOS": 11,
+    "C|HISTORICO_LIQ2024": 6,
+    "C|AJUSTE": 4,
+    "C|REFERENCIA_AMBIGUA": 8,
+    "A|HISTORICO_LIQ2024": 82
+  },
+  "motivos_C_actual": {
+    "Sin numero de contrato ni candidato en el maestro": 146,
+    "6 contratos con mismo CUIT, grano y campania": 3,
+    "GRANO DISTINTO": 1,
+    "Ajuste con kilos: definir efecto en toneladas (decision 12)": 4,
+    "La referencia apunta a mas de un contrato": 8,
+    "9 contratos con mismo CUIT, grano y campania": 6,
+    "14 contratos con mismo CUIT, grano y campania": 1,
+    "CUIT DISTINTO; GRANO DISTINTO": 1,
+    "CUIT DISTINTO": 4,
+    "11 contratos con mismo CUIT, grano y campania": 1
+  },
+  "niveles_alias_aprobados": {
+    "C": 175,
+    "A": 309,
+    "AJ": 95
+  },
+  "metodos_alias_aprobados": {
+    "C|SIN_CANDIDATOS": 146,
+    "A|HISTORICO_LIQ2024": 309,
+    "AJ|AJUSTE": 95,
+    "C|MULTIPLES_CANDIDATOS": 11,
+    "C|HISTORICO_LIQ2024": 6,
+    "C|AJUSTE": 4,
+    "C|REFERENCIA_AMBIGUA": 8
+  },
+  "motivos_C_alias_aprobados": {
+    "Sin numero de contrato ni candidato en el maestro": 146,
+    "6 contratos con mismo CUIT, grano y campania": 3,
+    "GRANO DISTINTO": 1,
+    "Ajuste con kilos: definir efecto en toneladas (decision 12)": 4,
+    "La referencia apunta a mas de un contrato": 8,
+    "9 contratos con mismo CUIT, grano y campania": 6,
+    "14 contratos con mismo CUIT, grano y campania": 1,
+    "CUIT DISTINTO; GRANO DISTINTO": 1,
+    "CUIT DISTINTO": 4,
+    "11 contratos con mismo CUIT, grano y campania": 1
+  },
+  "T01": {
+    "contrato": "CTR-0095",
+    "coes": 9,
+    "tn": 411.316,
+    "niveles": {
+      "A": 9
+    }
+  },
+  "T02": {
+    "id": "CTR-0078",
+    "esperado": "CTR-0078",
+    "nivel": "B",
+    "metodo": "HISTORICO_LIQ2024",
+    "motivo": "Propuesta: alias de contraparte sin aprobar"
+  },
+  "T03": {
+    "id": "CTR-0049",
+    "nivel": "C",
+    "motivo": "GRANO DISTINTO",
+    "ref_liq2024": "HUEVOS K SRL CONTRATO"
+  },
+  "T04": {
+    "lpg_con_multiples_candidatos": 11,
+    "todas_en_C": true
+  },
+  "T05": {
+    "contratos_a_fijar": 20,
+    "activos_indebidos": 0
+  },
+  "estados_contrato": {
+    "PENDIENTE_FIJACION": 36,
+    "ACTIVO": 84
+  },
+  "entregas_filas": 3044,
+  "entregas_tn_validas": 91917.5,
+  "entregas": {
+    "DECLARADO_PLANILLA": 1277,
+    "SIN_CONTRATO": 1864,
+    "CONTRATO_ENCONTRADO": 1138,
+    "DIFERENCIA_PESO_CPE": 104,
+    "VERIFICADO_CPE": 1600,
+    "PESO_NO_VERIFICADO": 63,
+    "CONTRATO_NO_ENCONTRADO": 42
+  },
+  "entregas_tn_por_estado_peso": {
+    "DECLARADO_PLANILLA": 40882.9,
+    "DIFERENCIA_PESO_CPE": 2672.0,
+    "VERIFICADO_CPE": 48362.6,
+    "PESO_NO_VERIFICADO": 0.0
+  },
+  "entregas_ctg_repetidos": 208
+}
